@@ -125,7 +125,7 @@ dashboardRouter.get('/', async (req, res) => {
 
   const recent = await orderDTOs(
     await all<OrderRow>(`SELECT * FROM orders WHERE ${between}${sc.sql} ORDER BY created_at DESC LIMIT 8`, range.from, tz(), range.to, tz(), ...sc.params),
-    { fullPhone: false },
+    { fullPhone: true },
   );
 
   const topCustomers = (
@@ -199,7 +199,7 @@ dashboardRouter.get('/export', async (req, res) => {
   ];
   const m = await kioskMap();
   for (const o of await all<OrderRow>(`SELECT * FROM orders WHERE ${between}${sc.sql} ORDER BY created_at`, range.from, tz(), range.to, tz(), ...sc.params)) {
-    const d = serializeOrder(o, m);
+    const d = serializeOrder(o, m, { fullPhone: true });
     txs.addRow({ id: d.id, time: new Date(d.createdAt).toLocaleString('id-ID', { timeZone: tz() }), phone: d.phone, kiosk: d.kiosk?.letter, pages: d.totalPages, type: d.printType, total: d.total, status: d.statusLabel });
   }
   txs.getRow(1).font = { bold: true };
@@ -223,6 +223,7 @@ dashboardRouter.get('/search', async (req, res) => {
       ...(digits.length >= 3 ? [`%${digits}%`] : []),
       ...sc.params,
     ),
+    { fullPhone: true },
   );
   const customers =
     digits.length >= 3

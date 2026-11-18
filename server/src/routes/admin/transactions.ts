@@ -55,7 +55,7 @@ transactionsRouter.get('/', async (req, res) => {
   const methods = (await all<{ m: string }>('SELECT DISTINCT payment_channel m FROM orders WHERE payment_channel IS NOT NULL ORDER BY m')).map((r) => r.m);
 
   res.json({
-    items: await orderDTOs(rows, { fullPhone: false }),
+    items: await orderDTOs(rows, { fullPhone: true }),
     page,
     pageSize,
     total,
@@ -88,7 +88,7 @@ transactionsRouter.get('/export.xlsx', async (req, res) => {
   ];
   const m = await kioskMap();
   for (const o of rows) {
-    const d = serializeOrder(o, m);
+    const d = serializeOrder(o, m, { fullPhone: true });
     ws.addRow({
       id: d.id,
       job: d.printJobId,
@@ -151,7 +151,7 @@ transactionsRouter.get('/export.pdf', async (req, res) => {
   drawRow(cols.map((c) => c[0]), true);
   let sum = 0;
   for (const o of rows) {
-    const d = serializeOrder(o, m);
+    const d = serializeOrder(o, m, { fullPhone: true });
     if (isPaidStatus(o.status)) sum += o.total;
     drawRow([
       d.id,
@@ -175,7 +175,7 @@ transactionsRouter.get('/:id', async (req, res) => {
   const docs = await orderDocuments(o);
   const k = await getKiosk(o.kiosk_id);
   res.json({
-    ...(await orderDTO(o, { fullPhone: false })),
+    ...(await orderDTO(o, { fullPhone: true })),
     paymentRef: o.payment_ref,
     kioskName: k?.name,
     documents: docs.map((d) => ({ id: d.id, name: d.original_name, pages: d.pages, kind: d.kind, deleted: !!d.deleted })),

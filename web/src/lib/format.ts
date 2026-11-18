@@ -38,6 +38,9 @@ export const todayIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+/** 081234564471 → 0812-3456-4471 (nomor lengkap untuk admin) */
+export const formatPhone = (p: string) => (/^\d{9,}$/.test(p) ? p.replace(/^(\d{4})(\d{4})(\d+)$/, '$1-$2-$3') : p);
+
 /** 0812 3456 4471 */
 export const groupPhone = (digits: string) => digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim();
 

@@ -6,7 +6,7 @@ import { ChangePasswordCard } from './ChangePassword';
 import { Badge, StatusBadge } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { dateTime, longDate } from '../../lib/format';
+import { dateTime, formatPhone, longDate } from '../../lib/format';
 import { useSocketEvent, useSocketJoin } from '../../lib/socket';
 import type { Notification, Order } from '../../types';
 
@@ -138,14 +138,14 @@ function GlobalSearch() {
           {res.orders.map((o) => (
             <button key={o.id} onClick={() => go(`/admin/transaksi?detail=${o.id}`)} className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm hover:bg-slate-50">
               <span>
-                <b>#{o.id}</b> · {o.phone} · {dateTime(o.createdAt)}
+                <b>#{o.id}</b> · {formatPhone(o.phone)} · {dateTime(o.createdAt)}
               </span>
               <StatusBadge status={o.status} label={o.statusLabel} />
             </button>
           ))}
           {res.customers.map((c) => (
             <button key={c.phone} onClick={() => go(`/admin/pelanggan?detail=${c.phone}`)} className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm hover:bg-slate-50">
-              <span>{c.phoneMasked}</span>
+              <span>{formatPhone(c.phone)}</span>
               <Badge tone="blue">Pelanggan</Badge>
             </button>
           ))}

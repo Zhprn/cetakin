@@ -4,7 +4,7 @@ import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from 'rechar
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card, Input, Meter, SectionTitle, Segmented, StatCard, StatusBadge, Table, useToast } from '../../components/ui';
 import { api, download } from '../../lib/api';
-import { num, relativeDay, rupiah, shortDate, time, todayIso } from '../../lib/format';
+import { formatPhone, num, relativeDay, rupiah, shortDate, time, todayIso } from '../../lib/format';
 import { useSocketEvent } from '../../lib/socket';
 import type { Kiosk, Order, PrintProgress } from '../../types';
 import { TransactionDetailModal } from './TransactionDetailModal';
@@ -205,7 +205,7 @@ export default function DashboardPage() {
               <tr key={o.id} onClick={() => setDetail(o.id)} className="cursor-pointer hover:bg-slate-50">
                 <td>{time(o.createdAt)}</td>
                 <td className="font-semibold">#{o.id}</td>
-                <td>{o.phone}</td>
+                <td>{formatPhone(o.phone)}</td>
                 <td>{o.kiosk?.letter}</td>
                 <td>{o.printType}</td>
                 <td>{o.totalPages}</td>
@@ -231,7 +231,7 @@ export default function DashboardPage() {
           <Table head={['No HP', 'Jumlah transaksi', 'Total halaman', 'Total bayar', 'Kunjungan pertama', 'Terakhir']} empty={data?.topCustomers.length === 0}>
             {data?.topCustomers.map((c) => (
               <tr key={c.phone}>
-                <td className="font-semibold">{c.phoneMasked}</td>
+                <td className="font-semibold">{formatPhone(c.phone)}</td>
                 <td>{c.transactions}</td>
                 <td>{num(c.pages)}</td>
                 <td className="font-semibold">{rupiah(c.total)}</td>

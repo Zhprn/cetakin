@@ -2,7 +2,7 @@ import { MessageCircle, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button, Modal, Select, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
-import { dateTime, rupiah } from '../../lib/format';
+import { dateTime, formatPhone, rupiah } from '../../lib/format';
 import type { Kiosk, Order } from '../../types';
 
 interface Detail extends Order {
@@ -67,7 +67,7 @@ export function TransactionDetailModal({ orderId, onClose, onChanged }: { orderI
             {d.statusLabel}
             {d.failureReason ? ` (${d.failureReason})` : ''}
           </div>
-          <Info label="Pelanggan" value={`${d.phone} · ${d.kioskName ?? '-'}`} />
+          <Info label="Pelanggan" value={`${formatPhone(d.phone)} · ${d.kioskName ?? '-'}`} />
           <Info label="Waktu" value={`${dateTime(d.createdAt)}${d.paidAt ? ` · dibayar ${dateTime(d.paidAt)}` : ''}${d.printedAt ? ` · tercetak ${dateTime(d.printedAt)}` : ''}`} />
           <Info
             label="Dokumen"

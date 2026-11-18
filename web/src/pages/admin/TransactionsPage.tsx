@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, Card, Field, Input, Pagination, SectionTitle, Select, StatCard, StatusBadge, Table, useToast } from '../../components/ui';
 import { api, download } from '../../lib/api';
-import { dateTime, num, rupiah } from '../../lib/format';
+import { dateTime, formatPhone, num, rupiah } from '../../lib/format';
 import { useSocketEvent } from '../../lib/socket';
 import type { Kiosk, Order } from '../../types';
 import { TransactionDetailModal } from './TransactionDetailModal';
@@ -159,7 +159,7 @@ export default function TransactionsPage() {
             <tr key={o.id} className="hover:bg-slate-50">
               <td className="font-semibold">#{o.id}</td>
               <td>{dateTime(o.createdAt)}</td>
-              <td>{o.phone}</td>
+              <td>{formatPhone(o.phone)}</td>
               <td>{o.kiosk?.letter}</td>
               <td title={o.fileNames}>{o.fileNames ? o.fileNames.split(', ').length : 0}</td>
               <td>{o.totalPages}</td>

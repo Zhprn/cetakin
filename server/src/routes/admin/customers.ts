@@ -161,7 +161,7 @@ customersRouter.get('/:phone', async (req, res) => {
      WHERE o.phone = ? AND o.status IN ${PAID_IN} GROUP BY k.id, k.letter, k.name ORDER BY COUNT(*) DESC LIMIT 1`,
     c.phone,
   );
-  const orders = await orderDTOs(await all<OrderRow>('SELECT * FROM orders WHERE phone = ? ORDER BY created_at DESC LIMIT 10', c.phone));
+  const orders = await orderDTOs(await all<OrderRow>('SELECT * FROM orders WHERE phone = ? ORDER BY created_at DESC LIMIT 10', c.phone), { fullPhone: true });
   res.json({ ...serialize(c), favoriteKiosk: fav ?? null, orders });
 });
 

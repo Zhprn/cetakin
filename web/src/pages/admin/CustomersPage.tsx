@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, Field, Input, Modal, Pagination, SectionTitle, Select, StatCard, StatusBadge, Table, useToast } from '../../components/ui';
 import { api, download } from '../../lib/api';
-import { num, relativeDay, rupiah, shortDate } from '../../lib/format';
+import { formatPhone, num, relativeDay, rupiah, shortDate } from '../../lib/format';
 import type { Customer, Kiosk, Order } from '../../types';
 
 interface ListResponse {
@@ -116,7 +116,7 @@ export default function CustomersPage() {
         <Table head={['No HP', 'Transaksi', 'Total Halaman', 'Total bayar', 'Preferensi', 'Pertama', 'Terakhir', 'Segmen']} empty={data?.items.length === 0}>
           {data?.items.map((c) => (
             <tr key={c.phone} onClick={() => openDetail(c.phone)} className="cursor-pointer hover:bg-slate-50">
-              <td className="font-semibold">{c.phoneMasked}</td>
+              <td className="font-semibold">{formatPhone(c.phone)}</td>
               <td>{c.transactions}</td>
               <td>{num(c.pages)}</td>
               <td className="font-semibold">{rupiah(c.total)}</td>
@@ -176,7 +176,7 @@ function CustomerDetailModal({ phone, onClose, onChanged }: { phone: string | nu
   };
 
   return (
-    <Modal open={!!phone} onClose={onClose} title={`Detail pelanggan ${d?.phoneMasked ?? ''}`} sub={d && <Badge tone={SEG_TONE[d.segment]}>{d.blocked ? 'Diblokir' : d.segmentLabel}</Badge>} width={566}>
+    <Modal open={!!phone} onClose={onClose} title={`Detail pelanggan ${d ? formatPhone(d.phone) : ''}`} sub={d && <Badge tone={SEG_TONE[d.segment]}>{d.blocked ? 'Diblokir' : d.segmentLabel}</Badge>} width={566}>
       {!d ? (
         <p className="text-sm text-muted">Memuat…</p>
       ) : (
@@ -234,7 +234,7 @@ function CustomerDetailModal({ phone, onClose, onChanged }: { phone: string | nu
               className="flex-1 rounded-full"
               disabled={saving}
               onClick={() => {
-                if (d.blocked || confirm(`Blokir nomor ${d.phoneMasked}? Nomor ini tidak bisa memulai sesi cetak di kiosk.`))
+                if (d.blocked || confirm(`Blokir nomor ${formatPhone(d.phone)}? Nomor ini tidak bisa memulai sesi cetak di kiosk.`))
                   void patch({ blocked: !d.blocked }, d.blocked ? 'Blokir dibuka' : 'Nomor diblokir');
               }}
             >
