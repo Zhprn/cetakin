@@ -1,0 +1,68 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #eef4ff;
+  --color-brand-100: #dce7ff;
+  --color-brand-200: #bfd3ff;
+  --color-brand-300: #93b4ff;
+  --color-brand-400: #5f8bff;
+  --color-brand-500: #2f6bff;
+  --color-brand-600: #1f57e6;
+  --color-brand-700: #1946c2;
+  --color-brand-800: #193d9b;
+  --color-brand-900: #142f73;
+
+  --color-ink: #0f172a; /* teks utama */
+  --color-muted: #64748b; /* teks sekunder */
+  --color-line: #e5e9f2; /* garis & border */
+  --color-canvas: #f6f8fc; /* latar dashboard */
+
+  --color-night: #0b1220; /* Layar Awal Hitam */
+  --color-night-card: #131c2e;
+  --color-night-line: #24304a;
+
+  /* Aksen CMY — strip khas printer di bawah header kiosk */
+  --color-cyan: #00b4e6;
+  --color-magenta: #e6007e;
+  --color-yellow: #ffd400;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-canvas font-sans text-ink antialiased;
+}
+
+/* Tombol sentuh kiosk: tanpa highlight biru bawaan */
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.pulse-ring {
+  animation: pulse-ring 1.6s ease-out infinite;
+}
