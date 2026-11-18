@@ -37,7 +37,7 @@ export function UploadScreen({ session, onCancel, onExtend }: Props) {
   const expired = seconds <= 0;
   const docs = session.documents;
   // Hanya tampilkan domain + kode kiosk sebagai penanda; link upload sebenarnya berisi token rahasia di dalam QR
-  const shortUrl = `${new URL(session.uploadUrl).host} · ${session.kiosk.code}`;
+  const host = new URL(session.uploadUrl).host;
 
   return (
     <div className="absolute left-[70px] top-[214px] flex w-[1300px] justify-between">
@@ -84,7 +84,8 @@ export function UploadScreen({ session, onCancel, onExtend }: Props) {
         </div>
       </div>
 
-      <div className="mr-[170px] mt-[88px] flex flex-col items-center">
+      {/* Kolom QR selebar area kanan (Frame 27) agar QR & keterangan selalu di tengah */}
+      <div className="mt-[88px] flex w-[560px] flex-col items-center">
         <div className="relative rounded-[18px] border-2 border-ink bg-white p-[18px] shadow-[0_30px_60px_-30px_rgba(19,20,28,.35)]">
           <QRCodeSVG value={session.uploadUrl} size={256} level="M" fgColor="#13141c" className={expired ? 'opacity-10' : ''} />
           {expired && (
@@ -96,7 +97,12 @@ export function UploadScreen({ session, onCancel, onExtend }: Props) {
             </div>
           )}
         </div>
-        <p className="mt-4 text-[20px] text-[#5b5e6a]">{shortUrl}</p>
+        <p className="mt-4 max-w-full truncate whitespace-nowrap text-center text-[18px] text-[#5b5e6a]" title={host}>
+          {host}
+        </p>
+        <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#dfe7ef] px-3 py-1 text-[14px] font-semibold text-ink">
+          <span className="h-2 w-2 rounded-full bg-sky-400" /> Kiosk {session.kiosk.code}
+        </span>
       </div>
     </div>
   );
