@@ -149,6 +149,7 @@ void sweep().catch(() => {});
 server.listen(config.port, () => {
   console.log(`✔ Cetakin API berjalan di http://localhost:${config.port} (${config.env})`);
   console.log(`  Printer: ${config.printerMode} · Pembayaran: ${config.paymentProvider} · WhatsApp: ${config.whatsappProvider}`);
+  if (config.demoPayment) console.warn('⚠ ALLOW_MOCK_PAYMENT aktif: pembayaran SIMULASI di production. Matikan sebelum operasi nyata.');
 });
 
 const shutdown = () => {

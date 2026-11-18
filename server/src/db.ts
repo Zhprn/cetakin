@@ -20,7 +20,8 @@ export const pool = new pg.Pool({
   max: config.databasePoolMax,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 10_000,
-  statement_timeout: 15_000,
+  // Timeout di sisi klien: parameter startup `statement_timeout` sering ditolak connection pooler
+  query_timeout: 20_000,
 });
 pool.on('error', (e) => console.error('[db] koneksi idle error:', e.message));
 

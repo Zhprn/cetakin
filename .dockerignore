@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+.git
+.github
+.vscode
+.idea
+*.log
+# Rahasia & data lokal tidak boleh masuk image
+**/.env
+**/.env.*
+!**/.env.example
+server/data
+data
+*.db
+*.db-*
+README.md

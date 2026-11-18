@@ -61,14 +61,24 @@ const schema = z
 
     COMPANY_NAME: z.string().default('PT Cetakin Gralana Prima'),
 
+    /**
+     * Izinkan pembayaran simulasi di production (untuk masa demo sebelum Midtrans aktif).
+     * Siapa pun yang memindai QR bisa "membayar" tanpa uang sungguhan — matikan sebelum operasi nyata.
+     */
+    ALLOW_MOCK_PAYMENT: bool,
+
     SEED_ADMIN_NAME: z.string().default('Super Admin'),
     SEED_ADMIN_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.string().email().optional()),
     SEED_ADMIN_PASSWORD: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
   })
   .superRefine((e, ctx) => {
     if (e.NODE_ENV === 'production') {
-      if (e.PAYMENT_PROVIDER === 'mock')
-        ctx.addIssue({ code: 'custom', path: ['PAYMENT_PROVIDER'], message: 'mode mock (pembayaran simulasi) dilarang di production' });
+      if (e.PAYMENT_PROVIDER === 'mock' && !e.ALLOW_MOCK_PAYMENT)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PAYMENT_PROVIDER'],
+          message: 'mode mock (pembayaran simulasi) dilarang di production. Pakai midtrans, atau set ALLOW_MOCK_PAYMENT=true khusus masa demo',
+        });
       if (e.PAYMENT_PROVIDER === 'midtrans' && !e.MIDTRANS_SERVER_KEY)
         ctx.addIssue({ code: 'custom', path: ['MIDTRANS_SERVER_KEY'], message: 'wajib diisi' });
       if (!e.PUBLIC_URL.startsWith('https://'))
@@ -114,6 +124,7 @@ export const config = {
   maxDocsPerSession: env.MAX_DOCS_PER_SESSION,
   maxPagesPerSession: env.MAX_PAGES_PER_SESSION,
   paymentProvider: env.PAYMENT_PROVIDER,
+  demoPayment: env.NODE_ENV === 'production' && env.PAYMENT_PROVIDER === 'mock',
   midtransServerKey: env.MIDTRANS_SERVER_KEY,
   midtransProduction: env.MIDTRANS_IS_PRODUCTION,
   qrisNmid: env.QRIS_NMID,

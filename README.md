@@ -61,6 +61,24 @@ simulasi di production).
 - Generate ulang `JWT_SECRET` & `KIOSK_KEY_PEPPER`: `openssl rand -base64 48`
 - Jangan pernah commit `server/.env`. Bila sempat bocor, ganti password database di Supabase dan semua secret.
 
+## Deploy ke Railway
+
+Repo sudah berisi `Dockerfile` + `railway.json`. Railway otomatis build image (frontend + backend + LibreOffice)
+dan menjalankan migrasi database saat start.
+
+1. Push repo ke GitHub (pastikan `server/.env` & `server/.env.railway` tidak ikut, keduanya sudah di-`.gitignore`).
+2. Railway → **New Project → Deploy from GitHub repo** → pilih repo ini. Region: **Southeast Asia (Singapore)**.
+3. Service → **Variables → Raw Editor**: paste isi `server/.env.railway`, ganti `[YOUR-PASSWORD]`.
+4. Service → **Attach Volume**, mount path **`/data`** (file upload pelanggan disimpan di sini).
+5. Service → **Settings → Networking → Generate Domain**. Isi `PUBLIC_URL` dengan domain itu (https://…).
+6. Isi database dari laptop (sekali saja): `npm run db:seed` (memakai `server/.env` lokal yang menunjuk Supabase yang sama).
+7. Buka `https://<domain>/admin`, login, ganti password, lalu **Pengaturan → Kiosk & printer → Pasangkan** untuk membuat
+   link kiosk dengan domain production.
+8. Custom domain `cetakin.id`: Settings → Networking → **Custom Domain** → tambahkan CNAME yang diberikan Railway di DNS.
+   Lalu ubah `PUBLIC_URL=https://cetakin.id` (bila lewat proxy Cloudflare: `TRUST_PROXY=2`, SSL mode **Full (strict)**).
+
+> Jalankan **1 replika** saja: antrean cetak & koneksi realtime disimpan di memori proses.
+
 ## Alur pelanggan (sesuai Figma & flowchart)
 
 1. **Layar Awal** → *Mulai Cetak* → 2. **No HP** (keypad; nomor diblokir ditolak)
