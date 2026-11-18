@@ -1,32 +1,35 @@
 import { z } from 'zod';
 import { all, one, run } from '../../db.js';
 import { createRouter } from '../../lib/router.js';
+import { audit, hashKioskKey, newKioskKey } from '../../lib/security.js';
 import { HttpError } from '../../lib/util.js';
-import { requireSuperAdmin } from '../../middleware/auth.js';
+import { requireSuperAdmin, scopedKioskId } from '../../middleware/auth.js';
 import { broadcastKiosk, resumePausedOrders, serializeKiosk } from '../../services/orders.js';
 import type { KioskRow } from '../../types.js';
 
 export const kiosksRouter = createRouter();
 
-kiosksRouter.get('/', (_req, res) => {
-  res.json(all<KioskRow>('SELECT * FROM kiosks ORDER BY letter').map(serializeKiosk));
+kiosksRouter.get('/', async (req, res) => {
+  const scope = scopedKioskId(req);
+  const rows = scope === null ? await all<KioskRow>('SELECT * FROM kiosks ORDER BY letter') : await all<KioskRow>('SELECT * FROM kiosks WHERE id = ?', scope);
+  res.json(rows.map(serializeKiosk));
 });
 
 const kioskSchema = z.object({
   code: z.string().regex(/^[A-Z0-9-]{3,20}$/, 'Kode hanya huruf besar, angka, dan tanda -'),
-  letter: z.string().min(1).max(2),
-  name: z.string().min(1).max(60),
+  letter: z.string().regex(/^[A-Za-z0-9]{1,2}$/),
+  name: z.string().trim().min(1).max(60),
   location: z.string().max(120).default(''),
   theme: z.enum(['dark', 'light']),
-  paperCapacity: z.number().int().min(1).default(500),
+  paperCapacity: z.number().int().min(1).max(10000).default(500),
   active: z.boolean().default(true),
 });
 
-kiosksRouter.post('/', requireSuperAdmin, (req, res) => {
+kiosksRouter.post('/', requireSuperAdmin, async (req, res) => {
   const k = kioskSchema.parse(req.body);
-  if (one('SELECT id FROM kiosks WHERE code = ?', k.code)) throw new HttpError(409, 'Kode kiosk sudah dipakai');
-  const r = run(
-    'INSERT INTO kiosks(code, letter, name, location, theme, paper_capacity, paper_sheets, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  if (await one('SELECT id FROM kiosks WHERE code = ?', k.code)) throw new HttpError(409, 'Kode kiosk sudah dipakai');
+  const r = await run(
+    'INSERT INTO kiosks(code, letter, name, location, theme, paper_capacity, paper_sheets, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
     k.code,
     k.letter.toUpperCase(),
     k.name,
@@ -36,13 +39,15 @@ kiosksRouter.post('/', requireSuperAdmin, (req, res) => {
     k.paperCapacity,
     k.active,
   );
-  res.status(201).json(serializeKiosk(one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', Number(r.lastInsertRowid))!));
+  await audit(req, 'kiosk_create', k.code);
+  res.status(201).json(serializeKiosk((await one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', Number(r.rows[0].id)))!));
 });
 
-kiosksRouter.put('/:id', requireSuperAdmin, (req, res) => {
+kiosksRouter.put('/:id', requireSuperAdmin, async (req, res) => {
   const id = Number(req.params.id);
   const k = kioskSchema.parse(req.body);
-  run(
+  if (await one('SELECT id FROM kiosks WHERE code = ? AND id != ?', k.code, id)) throw new HttpError(409, 'Kode kiosk sudah dipakai');
+  const r = await run(
     'UPDATE kiosks SET code = ?, letter = ?, name = ?, location = ?, theme = ?, paper_capacity = ?, active = ? WHERE id = ?',
     k.code,
     k.letter.toUpperCase(),
@@ -53,13 +58,31 @@ kiosksRouter.put('/:id', requireSuperAdmin, (req, res) => {
     k.active,
     id,
   );
-  broadcastKiosk(id);
-  res.json(serializeKiosk(one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', id)!));
+  if (!r.changes) throw new HttpError(404, 'Kiosk tidak ditemukan');
+  await audit(req, 'kiosk_update', k.code);
+  await broadcastKiosk(id);
+  res.json(serializeKiosk((await one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', id))!));
+});
+
+/**
+ * Buat (atau ganti) kunci perangkat kiosk. Kunci hanya ditampilkan SEKALI di respons ini;
+ * database hanya menyimpan HMAC-nya. Mengganti kunci otomatis memutus layar lama.
+ */
+kiosksRouter.post('/:id/device-key', requireSuperAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  const k = await one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', id);
+  if (!k) throw new HttpError(404, 'Kiosk tidak ditemukan');
+  const key = newKioskKey();
+  await run('UPDATE kiosks SET device_key_hash = ? WHERE id = ?', hashKioskKey(key), id);
+  await audit(req, 'kiosk_device_key', k.code);
+  res.json({ code: k.code, key });
 });
 
 /** Operasional printer: isi kertas/tinta, ubah status (online/pause/offline), recovery error */
-kiosksRouter.post('/:id/maintenance', (req, res) => {
+kiosksRouter.post('/:id/maintenance', async (req, res) => {
   const id = Number(req.params.id);
+  const scope = scopedKioskId(req);
+  if (scope !== null && scope !== id) throw new HttpError(403, 'Anda hanya dapat mengelola kiosk Anda');
   const body = z
     .object({
       refillPaper: z.boolean().optional(),
@@ -68,14 +91,15 @@ kiosksRouter.post('/:id/maintenance', (req, res) => {
       status: z.enum(['online', 'offline', 'paused']).optional(),
     })
     .parse(req.body);
-  const k = one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', id);
+  const k = await one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', id);
   if (!k) throw new HttpError(404, 'Kiosk tidak ditemukan');
-  if (body.refillPaper) run('UPDATE kiosks SET paper_sheets = paper_capacity WHERE id = ?', id);
-  if (body.refillBlack) run('UPDATE kiosks SET ink_black_pct = 100 WHERE id = ?', id);
-  if (body.refillColor) run('UPDATE kiosks SET ink_color_pct = 100 WHERE id = ?', id);
-  if (body.status) run('UPDATE kiosks SET printer_status = ?, printer_message = NULL WHERE id = ?', body.status, id);
-  broadcastKiosk(id);
-  const after = one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', id)!;
-  if (after.printer_status === 'online') resumePausedOrders(id);
+  if (body.refillPaper) await run('UPDATE kiosks SET paper_sheets = paper_capacity WHERE id = ?', id);
+  if (body.refillBlack) await run('UPDATE kiosks SET ink_black_pct = 100 WHERE id = ?', id);
+  if (body.refillColor) await run('UPDATE kiosks SET ink_color_pct = 100 WHERE id = ?', id);
+  if (body.status) await run('UPDATE kiosks SET printer_status = ?, printer_message = NULL WHERE id = ?', body.status, id);
+  await audit(req, 'kiosk_maintenance', k.code, body);
+  await broadcastKiosk(id);
+  const after = (await one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', id))!;
+  if (after.printer_status === 'online') await resumePausedOrders(id);
   res.json(serializeKiosk(after));
 });

@@ -22,17 +22,17 @@ export interface PrintJob {
   kiosk: KioskRow;
   pages: PrintPage[];
   /** dipanggil setiap satu halaman selesai dicetak */
-  onPage: (page: PrintPage) => void;
+  onPage: (page: PrintPage) => Promise<void>;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Mengurangi kertas & tinta di kiosk setelah satu halaman tercetak. */
-export function consumeSupplies(kioskId: number, mode: 'bw' | 'color') {
-  run(
-    `UPDATE kiosks SET paper_sheets = MAX(paper_sheets - 1, 0),
-       ink_black_pct = MAX(ink_black_pct - ?, 0),
-       ink_color_pct = MAX(ink_color_pct - ?, 0),
+export async function consumeSupplies(kioskId: number, mode: 'bw' | 'color') {
+  await run(
+    `UPDATE kiosks SET paper_sheets = GREATEST(paper_sheets - 1, 0),
+       ink_black_pct = GREATEST(ink_black_pct - ?, 0),
+       ink_color_pct = GREATEST(ink_color_pct - ?, 0),
        last_heartbeat = ?
      WHERE id = ?`,
     mode === 'bw' ? 0.04 : 0.02,
@@ -58,12 +58,12 @@ export function checkReady(kiosk: KioskRow, pages: PrintPage[]): string | null {
 async function mockPrint(job: PrintJob) {
   for (const p of job.pages) {
     await sleep(config.mockSecondsPerPage * 1000);
-    const k = one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', job.kiosk.id)!;
+    const k = (await one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', job.kiosk.id))!;
     if (k.printer_status !== 'online') throw new PrinterError(k.printer_message ?? 'Printer berhenti');
     if (k.paper_sheets <= 0) throw new PrinterError('Kertas habis (paper out)');
     if (p.mode === 'color' && k.ink_color_pct <= 0) throw new PrinterError('Tinta warna habis');
     if (k.ink_black_pct <= 0) throw new PrinterError('Tinta hitam habis');
-    job.onPage(p);
+    await job.onPage(p);
   }
 }
 
@@ -78,11 +78,9 @@ async function buildPdf(pages: PrintPage[]): Promise<Uint8Array> {
       const bytes = await fs.readFile(src);
       const img = p.doc.mime === 'image/png' ? await out.embedPng(bytes) : await out.embedJpg(bytes);
       const A4 = [595.28, 841.89] as const;
-      const landscape = img.width > img.height;
-      const [w, h] = landscape ? [A4[1], A4[0]] : A4;
+      const [w, h] = img.width > img.height ? [A4[1], A4[0]] : A4;
       const scale = Math.min((w - 36) / img.width, (h - 36) / img.height);
-      const page = out.addPage([w, h]);
-      page.drawImage(img, {
+      out.addPage([w, h]).drawImage(img, {
         x: (w - img.width * scale) / 2,
         y: (h - img.height * scale) / 2,
         width: img.width * scale,
@@ -103,11 +101,12 @@ async function buildPdf(pages: PrintPage[]): Promise<Uint8Array> {
 
 /**
  * Driver CUPS untuk mini-PC Linux: halaman dikelompokkan per mode (B/W / warna) berurutan,
- * dikirim lewat `lp`, lalu status job dipantau lewat `lpstat`.
- * Nama printer diambil dari kolom kiosk.location bila diawali "cups:" (mis. "cups:HP_Smart_Tank"), selain itu printer default.
+ * dikirim lewat `lp` (argumen array, tanpa shell → aman dari command injection), lalu dipantau lewat `lpstat`.
+ * Nama printer diambil dari kolom kiosk.location bila diawali "cups:" (mis. "cups:HP_Smart_Tank").
  */
 async function cupsPrint(job: PrintJob) {
-  const printer = job.kiosk.location.startsWith('cups:') ? job.kiosk.location.slice(5) : null;
+  const raw = job.kiosk.location.startsWith('cups:') ? job.kiosk.location.slice(5) : null;
+  const printer = raw && /^[A-Za-z0-9_.-]{1,64}$/.test(raw) ? raw : null;
   const groups: PrintPage[][] = [];
   for (const p of job.pages) {
     const last = groups[groups.length - 1];
@@ -122,14 +121,13 @@ async function cupsPrint(job: PrintJob) {
       throw new PrinterError(`Gagal mengirim ke printer: ${e.message}`);
     });
     const cupsJob = stdout.match(/request id is (\S+)/)?.[1];
-    // Pantau sampai job hilang dari antrean
     let done = 0;
     for (let t = 0; t < 600; t++) {
       await sleep(1000);
       const { stdout: q } = await execFileAsync('lpstat', ['-o']).catch(() => ({ stdout: '' }));
       const pending = cupsJob ? q.includes(cupsJob) : false;
       const estimate = pending ? Math.min(group.length - 1, Math.floor(t / 3)) : group.length;
-      while (done < estimate) job.onPage(group[done++]);
+      while (done < estimate) await job.onPage(group[done++]);
       if (!pending) break;
     }
     await fs.unlink(file).catch(() => {});

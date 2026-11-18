@@ -1,26 +1,127 @@
 import path from 'node:path';
+import { z } from 'zod';
 
-const num = (v: string | undefined, d: number) => (v !== undefined && v !== '' && !Number.isNaN(Number(v)) ? Number(v) : d);
+/**
+ * Semua konfigurasi & rahasia dibaca dari environment (server/.env, tidak pernah di-commit).
+ * Server menolak start bila nilai wajib kosong / lemah, supaya tidak pernah jalan dengan default yang tidak aman.
+ */
+const bool = z
+  .string()
+  .optional()
+  .transform((v) => v === 'true' || v === '1');
+const int = (d: number) =>
+  z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === '' ? d : Number(v)))
+    .pipe(z.number().finite());
 
-const dataDir = path.resolve(process.env.DATA_DIR ?? './data');
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+    PORT: int(4000),
+    PUBLIC_URL: z.string().url().default('http://localhost:5173'),
+    /** Origin tambahan yang boleh memanggil API (dipisah koma). PUBLIC_URL selalu diizinkan. */
+    CORS_ORIGINS: z.string().default(''),
+    /** Jumlah reverse proxy di depan server (Nginx/Cloudflare) agar IP rate-limit benar. */
+    TRUST_PROXY: int(0),
+    TIMEZONE: z.string().default('Asia/Jakarta'),
+
+    DATABASE_URL: z.string().startsWith('postgres', 'DATABASE_URL harus URL Postgres (Supabase)'),
+    DIRECT_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().startsWith('postgres').optional()),
+    DATABASE_SSL: z
+      .string()
+      .optional()
+      .transform((v) => v !== 'false'),
+    DATABASE_POOL_MAX: int(10),
+
+    JWT_SECRET: z.string().min(32, 'JWT_SECRET minimal 32 karakter acak (buat: openssl rand -hex 32)'),
+    JWT_EXPIRES_IN: z.string().default('8h'),
+    /** Rahasia untuk hash kunci perangkat kiosk */
+    KIOSK_KEY_PEPPER: z.string().min(32, 'KIOSK_KEY_PEPPER minimal 32 karakter acak'),
+
+    DATA_DIR: z.string().default('./data'),
+    UPLOAD_SESSION_TTL: int(300),
+    PAYMENT_TTL: int(600),
+    RETENTION_MINUTES: int(0),
+    MAX_FILE_MB: int(20),
+    MAX_DOCS_PER_SESSION: int(10),
+    MAX_PAGES_PER_SESSION: int(300),
+
+    PAYMENT_PROVIDER: z.enum(['mock', 'midtrans']).default('mock'),
+    MIDTRANS_SERVER_KEY: z.string().default(''),
+    MIDTRANS_IS_PRODUCTION: bool,
+    QRIS_NMID: z.string().default('ID1026xxxx'),
+
+    WHATSAPP_PROVIDER: z.enum(['console', 'fonnte']).default('console'),
+    FONNTE_TOKEN: z.string().default(''),
+
+    PRINTER_MODE: z.enum(['mock', 'cups']).default('mock'),
+    MOCK_PRINT_SECONDS_PER_PAGE: int(1.2),
+
+    COMPANY_NAME: z.string().default('PT Cetakin Gralana Prima'),
+
+    SEED_ADMIN_NAME: z.string().default('Super Admin'),
+    SEED_ADMIN_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.string().email().optional()),
+    SEED_ADMIN_PASSWORD: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+  })
+  .superRefine((e, ctx) => {
+    if (e.NODE_ENV === 'production') {
+      if (e.PAYMENT_PROVIDER === 'mock')
+        ctx.addIssue({ code: 'custom', path: ['PAYMENT_PROVIDER'], message: 'mode mock (pembayaran simulasi) dilarang di production' });
+      if (e.PAYMENT_PROVIDER === 'midtrans' && !e.MIDTRANS_SERVER_KEY)
+        ctx.addIssue({ code: 'custom', path: ['MIDTRANS_SERVER_KEY'], message: 'wajib diisi' });
+      if (!e.PUBLIC_URL.startsWith('https://'))
+        ctx.addIssue({ code: 'custom', path: ['PUBLIC_URL'], message: 'wajib https:// di production' });
+    }
+    if (e.DATABASE_URL.includes('[YOUR-PASSWORD]') || e.DIRECT_URL?.includes('[YOUR-PASSWORD]'))
+      ctx.addIssue({ code: 'custom', path: ['DATABASE_URL'], message: 'ganti [YOUR-PASSWORD] dengan password database Supabase' });
+    if (e.SEED_ADMIN_PASSWORD !== undefined && !(e.SEED_ADMIN_PASSWORD.length >= 12 && /[a-z]/.test(e.SEED_ADMIN_PASSWORD) && /[A-Z]/.test(e.SEED_ADMIN_PASSWORD) && /\d/.test(e.SEED_ADMIN_PASSWORD)))
+      ctx.addIssue({ code: 'custom', path: ['SEED_ADMIN_PASSWORD'], message: 'minimal 12 karakter, ada huruf besar, huruf kecil, dan angka (atau kosongkan agar dibuat acak)' });
+  });
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  console.error('\n✖ Konfigurasi server/.env tidak valid:');
+  for (const i of parsed.error.issues) console.error(`  - ${i.path.join('.')}: ${i.message}`);
+  console.error('  Lihat server/.env.example\n');
+  process.exit(1);
+}
+const env = parsed.data;
+const dataDir = path.resolve(env.DATA_DIR);
 
 export const config = {
-  port: num(process.env.PORT, 4000),
-  publicUrl: (process.env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
-  jwtSecret: process.env.JWT_SECRET ?? 'cetakin-dev-secret',
+  env: env.NODE_ENV,
+  isProd: env.NODE_ENV === 'production',
+  port: env.PORT,
+  publicUrl: env.PUBLIC_URL.replace(/\/$/, ''),
+  corsOrigins: [env.PUBLIC_URL.replace(/\/$/, ''), ...env.CORS_ORIGINS.split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean)],
+  trustProxy: env.TRUST_PROXY,
+  timezone: env.TIMEZONE,
+  databaseUrl: env.DATABASE_URL,
+  directUrl: env.DIRECT_URL ?? env.DATABASE_URL,
+  databaseSsl: env.DATABASE_SSL,
+  databasePoolMax: env.DATABASE_POOL_MAX,
+  jwtSecret: env.JWT_SECRET,
+  jwtExpiresIn: env.JWT_EXPIRES_IN,
+  kioskKeyPepper: env.KIOSK_KEY_PEPPER,
   dataDir,
   uploadDir: path.join(dataDir, 'uploads'),
-  dbFile: path.join(dataDir, 'cetakin.db'),
-  uploadSessionTtl: num(process.env.UPLOAD_SESSION_TTL, 300),
-  paymentTtl: num(process.env.PAYMENT_TTL, 600),
-  retentionMinutes: num(process.env.RETENTION_MINUTES, 0),
-  maxFileSize: 20 * 1024 * 1024,
-  paymentProvider: (process.env.PAYMENT_PROVIDER ?? 'mock') as 'mock' | 'midtrans',
-  midtransServerKey: process.env.MIDTRANS_SERVER_KEY ?? '',
-  midtransProduction: process.env.MIDTRANS_IS_PRODUCTION === 'true',
-  whatsappProvider: (process.env.WHATSAPP_PROVIDER ?? 'console') as 'console' | 'fonnte',
-  fonnteToken: process.env.FONNTE_TOKEN ?? '',
-  printerMode: (process.env.PRINTER_MODE ?? 'mock') as 'mock' | 'cups',
-  mockSecondsPerPage: num(process.env.MOCK_PRINT_SECONDS_PER_PAGE, 1.2),
-  companyName: 'PT Cetakin Gralana Prima',
+  uploadSessionTtl: env.UPLOAD_SESSION_TTL,
+  paymentTtl: env.PAYMENT_TTL,
+  retentionMinutes: env.RETENTION_MINUTES,
+  maxFileSize: env.MAX_FILE_MB * 1024 * 1024,
+  maxDocsPerSession: env.MAX_DOCS_PER_SESSION,
+  maxPagesPerSession: env.MAX_PAGES_PER_SESSION,
+  paymentProvider: env.PAYMENT_PROVIDER,
+  midtransServerKey: env.MIDTRANS_SERVER_KEY,
+  midtransProduction: env.MIDTRANS_IS_PRODUCTION,
+  qrisNmid: env.QRIS_NMID,
+  whatsappProvider: env.WHATSAPP_PROVIDER,
+  fonnteToken: env.FONNTE_TOKEN,
+  printerMode: env.PRINTER_MODE,
+  mockSecondsPerPage: env.MOCK_PRINT_SECONDS_PER_PAGE,
+  companyName: env.COMPANY_NAME,
+  seedAdmin: { name: env.SEED_ADMIN_NAME, email: env.SEED_ADMIN_EMAIL, password: env.SEED_ADMIN_PASSWORD },
+  cookieName: env.NODE_ENV === 'production' ? '__Host-cetakin_admin' : 'cetakin_admin',
 };

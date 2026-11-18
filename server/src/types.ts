@@ -14,6 +14,7 @@ export interface KioskRow {
   ink_black_pct: number;
   ink_color_pct: number;
   active: number;
+  device_key_hash: string | null;
   last_heartbeat: string | null;
   created_at: string;
 }
@@ -67,7 +68,7 @@ export interface OrderRow {
   kiosk_id: number;
   phone: string;
   file_names: string;
-  selection: string;
+  selection: PageSelection[];
   bw_pages: number;
   color_pages: number;
   skipped_pages: number;
@@ -126,6 +127,9 @@ export interface AdminUserRow {
   kiosk_scope: string;
   password_hash: string;
   must_change_password: number;
+  token_version: number;
+  failed_logins: number;
+  locked_until: string | null;
   active: number;
   last_login: string | null;
   created_at: string;

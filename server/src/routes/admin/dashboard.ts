@@ -1,50 +1,64 @@
+import type { Request } from 'express';
 import ExcelJS from 'exceljs';
 import { all, one, run } from '../../db.js';
 import { createRouter } from '../../lib/router.js';
 import { maskPhone } from '../../lib/util.js';
-import { serializeKiosk, serializeOrder } from '../../services/orders.js';
+import { scopedKioskId } from '../../middleware/auth.js';
+import { kioskMap, orderDTOs, serializeKiosk, serializeOrder } from '../../services/orders.js';
 import type { KioskRow, OrderRow } from '../../types.js';
-import { dayEnd, dayStart, localDate, PAID_IN } from './common.js';
+import { END_OF_DAY, isDate, localDate, PAID_IN, START_OF_DAY, tz } from './common.js';
 
 export const dashboardRouter = createRouter();
 
 type Period = 'daily' | 'weekly' | 'monthly';
 
+const addDays = (date: string, n: number) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
 function rangeFor(period: Period, date: string) {
-  const d = new Date(`${date}T00:00:00`);
-  let from: Date;
-  let to: Date;
-  if (period === 'daily') {
-    from = new Date(d);
-    to = new Date(d);
-  } else if (period === 'weekly') {
-    to = new Date(d);
-    from = new Date(d);
-    from.setDate(from.getDate() - 6);
-  } else {
-    from = new Date(d.getFullYear(), d.getMonth(), 1);
-    to = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  let from = date;
+  let to = date;
+  if (period === 'weekly') from = addDays(date, -6);
+  if (period === 'monthly') {
+    from = `${date.slice(0, 8)}01`;
+    const d = new Date(`${from}T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + 1, 0);
+    to = d.toISOString().slice(0, 10);
   }
-  const days = Math.round((to.getTime() - from.getTime()) / 86400000) + 1;
-  const prevTo = new Date(from);
-  prevTo.setDate(prevTo.getDate() - 1);
-  const prevFrom = new Date(prevTo);
-  prevFrom.setDate(prevFrom.getDate() - (days - 1));
-  return { from: localDate(from), to: localDate(to), prevFrom: localDate(prevFrom), prevTo: localDate(prevTo), days };
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+  const prevTo = addDays(from, -1);
+  return { from, to, prevFrom: addDays(prevTo, -(days - 1)), prevTo, days };
 }
 
-function stats(from: string, to: string) {
-  const r = one<{ revenue: number | null; tx: number; bw: number | null; color: number | null; customers: number }>(
+/** Klausa batas kiosk untuk operator yang dibatasi ke satu kiosk */
+function scope(req: Request, col = 'kiosk_id') {
+  const k = scopedKioskId(req);
+  return k === null ? { sql: '', params: [] as number[] } : { sql: ` AND ${col} = ?`, params: [k] };
+}
+
+const between = `created_at >= ${START_OF_DAY} AND created_at < ${END_OF_DAY}`;
+
+async function stats(req: Request, from: string, to: string) {
+  const sc = scope(req);
+  const r = (await one<{ revenue: number | null; tx: number; bw: number | null; color: number | null; customers: number }>(
     `SELECT SUM(total) revenue, COUNT(*) tx, SUM(bw_pages) bw, SUM(color_pages) color, COUNT(DISTINCT phone) customers
-     FROM orders WHERE status IN ${PAID_IN} AND created_at >= ? AND created_at < ?`,
-    dayStart(from),
-    dayEnd(to),
-  )!;
-  const newCustomers = one<{ n: number }>(
-    'SELECT COUNT(*) n FROM customers WHERE first_seen >= ? AND first_seen < ?',
-    dayStart(from),
-    dayEnd(to),
-  )!.n;
+     FROM orders WHERE status IN ${PAID_IN} AND ${between}${sc.sql}`,
+    from,
+    tz(),
+    to,
+    tz(),
+    ...sc.params,
+  ))!;
+  const newCustomers = (await one<{ n: number }>(
+    `SELECT COUNT(*) n FROM customers WHERE first_seen >= ${START_OF_DAY} AND first_seen < ${END_OF_DAY}`,
+    from,
+    tz(),
+    to,
+    tz(),
+  ))!.n;
   return {
     revenue: r.revenue ?? 0,
     transactions: r.tx,
@@ -58,68 +72,79 @@ function stats(from: string, to: string) {
 
 const pct = (cur: number, prev: number) => (prev === 0 ? (cur > 0 ? 100 : 0) : Math.round(((cur - prev) / prev) * 100));
 
-dashboardRouter.get('/', (req, res) => {
+function parsePeriod(req: Request) {
   const period = (['daily', 'weekly', 'monthly'].includes(String(req.query.period)) ? req.query.period : 'daily') as Period;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date)) ? String(req.query.date) : localDate(new Date());
-  const range = rangeFor(period, date);
-  const cur = stats(range.from, range.to);
-  const prev = stats(range.prevFrom, range.prevTo);
+  const date = isDate(req.query.date) ? req.query.date : localDate();
+  return { period, date };
+}
 
-  // Grafik pendapatan
-  let chart: { label: string; revenue: number; transactions: number }[];
+dashboardRouter.get('/', async (req, res) => {
+  const { period, date } = parsePeriod(req);
+  const range = rangeFor(period, date);
+  const [cur, prev] = await Promise.all([stats(req, range.from, range.to), stats(req, range.prevFrom, range.prevTo)]);
+  const sc = scope(req);
+
+  let chart: { label: string; revenue: number; transactions: number }[] = [];
   if (period === 'daily') {
-    const rows = all<{ h: string; revenue: number; tx: number }>(
-      `SELECT strftime('%H', created_at, 'localtime') h, SUM(total) revenue, COUNT(*) tx
-       FROM orders WHERE status IN ${PAID_IN} AND created_at >= ? AND created_at < ? GROUP BY h`,
-      dayStart(range.from),
-      dayEnd(range.to),
+    const rows = await all<{ h: string; revenue: number; tx: number }>(
+      `SELECT to_char(created_at AT TIME ZONE ?, 'HH24') h, SUM(total) revenue, COUNT(*) tx
+       FROM orders WHERE status IN ${PAID_IN} AND ${between}${sc.sql} GROUP BY h`,
+      tz(),
+      range.from,
+      tz(),
+      range.to,
+      tz(),
+      ...sc.params,
     );
     const map = new Map(rows.map((r) => [Number(r.h), r]));
     const hours = rows.map((r) => Number(r.h));
-    const start = Math.min(8, ...hours);
-    const end = Math.max(18, ...hours);
-    chart = [];
-    for (let h = start; h <= end; h++)
+    for (let h = Math.min(8, ...hours); h <= Math.max(18, ...hours); h++)
       chart.push({ label: String(h).padStart(2, '0'), revenue: map.get(h)?.revenue ?? 0, transactions: map.get(h)?.tx ?? 0 });
   } else {
-    const rows = all<{ d: string; revenue: number; tx: number }>(
-      `SELECT date(created_at, 'localtime') d, SUM(total) revenue, COUNT(*) tx
-       FROM orders WHERE status IN ${PAID_IN} AND created_at >= ? AND created_at < ? GROUP BY d`,
-      dayStart(range.from),
-      dayEnd(range.to),
+    const rows = await all<{ d: string; revenue: number; tx: number }>(
+      `SELECT to_char(created_at AT TIME ZONE ?, 'YYYY-MM-DD') d, SUM(total) revenue, COUNT(*) tx
+       FROM orders WHERE status IN ${PAID_IN} AND ${between}${sc.sql} GROUP BY d`,
+      tz(),
+      range.from,
+      tz(),
+      range.to,
+      tz(),
+      ...sc.params,
     );
     const map = new Map(rows.map((r) => [r.d, r]));
-    chart = [];
-    const d = new Date(`${range.from}T00:00:00`);
     for (let i = 0; i < range.days; i++) {
-      const key = localDate(d);
+      const key = addDays(range.from, i);
+      const d = new Date(`${key}T00:00:00Z`);
       chart.push({
-        label: period === 'weekly' ? d.toLocaleDateString('id-ID', { weekday: 'short' }) : String(d.getDate()).padStart(2, '0'),
+        label: period === 'weekly' ? d.toLocaleDateString('id-ID', { weekday: 'short', timeZone: 'UTC' }) : key.slice(8),
         revenue: map.get(key)?.revenue ?? 0,
         transactions: map.get(key)?.tx ?? 0,
       });
-      d.setDate(d.getDate() + 1);
     }
   }
 
-  const recent = all<OrderRow>(
-    'SELECT * FROM orders WHERE created_at >= ? AND created_at < ? ORDER BY created_at DESC LIMIT 8',
-    dayStart(range.from),
-    dayEnd(range.to),
-  ).map((o) => serializeOrder(o));
+  const recent = await orderDTOs(
+    await all<OrderRow>(`SELECT * FROM orders WHERE ${between}${sc.sql} ORDER BY created_at DESC LIMIT 8`, range.from, tz(), range.to, tz(), ...sc.params),
+    { fullPhone: false },
+  );
 
-  const topCustomers = all<{ phone: string; tx: number; pages: number; total: number; first: string; last: string }>(
-    `SELECT o.phone, COUNT(*) tx, SUM(bw_pages + color_pages) pages, SUM(total) total, c.first_seen first, c.last_seen last
-     FROM orders o JOIN customers c ON c.phone = o.phone
-     WHERE o.status IN ${PAID_IN} AND o.created_at >= ? AND o.created_at < ?
-     GROUP BY o.phone ORDER BY total DESC LIMIT 5`,
-    dayStart(range.from),
-    dayEnd(range.to),
-  ).map((c) => ({ phone: c.phone, phoneMasked: maskPhone(c.phone), transactions: c.tx, pages: c.pages, total: c.total, firstSeen: c.first, lastSeen: c.last }));
+  const topCustomers = (
+    await all<{ phone: string; tx: number; pages: number; total: number; first_seen: string; last_seen: string }>(
+      `SELECT o.phone, COUNT(*) tx, SUM(bw_pages + color_pages) pages, SUM(total) total, MIN(c.first_seen) first_seen, MAX(c.last_seen) last_seen
+       FROM orders o JOIN customers c ON c.phone = o.phone
+       WHERE o.status IN ${PAID_IN} AND o.${between}${scope(req, 'o.kiosk_id').sql}
+       GROUP BY o.phone ORDER BY total DESC LIMIT 5`,
+      range.from,
+      tz(),
+      range.to,
+      tz(),
+      ...sc.params,
+    )
+  ).map((c) => ({ phone: c.phone, phoneMasked: maskPhone(c.phone), transactions: c.tx, pages: c.pages, total: c.total, firstSeen: c.first_seen, lastSeen: c.last_seen }));
 
-  const kiosks = all<KioskRow>('SELECT * FROM kiosks ORDER BY letter').map(serializeKiosk);
-  const active = all<OrderRow>("SELECT * FROM orders WHERE status IN ('printing','paid','print_paused') ORDER BY paid_at").map((o) =>
-    serializeOrder(o),
+  const kiosks = (await all<KioskRow>(`SELECT * FROM kiosks WHERE true${scope(req, 'id').sql} ORDER BY letter`, ...sc.params)).map(serializeKiosk);
+  const active = await orderDTOs(
+    await all<OrderRow>(`SELECT * FROM orders WHERE status IN ('printing','paid','print_paused')${sc.sql} ORDER BY paid_at`, ...sc.params),
   );
 
   res.json({
@@ -142,10 +167,10 @@ dashboardRouter.get('/', (req, res) => {
 
 /** Export Excel ringkasan dashboard */
 dashboardRouter.get('/export', async (req, res) => {
-  const period = (['daily', 'weekly', 'monthly'].includes(String(req.query.period)) ? req.query.period : 'daily') as Period;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date)) ? String(req.query.date) : localDate(new Date());
+  const { period, date } = parsePeriod(req);
   const range = rangeFor(period, date);
-  const s = stats(range.from, range.to);
+  const s = await stats(req, range.from, range.to);
+  const sc = scope(req);
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Ringkasan');
   ws.addRows([
@@ -161,8 +186,8 @@ dashboardRouter.get('/export', async (req, res) => {
   ]);
   ws.getColumn(1).width = 24;
   ws.getColumn(2).width = 24;
-  const tx = wb.addWorksheet('Transaksi');
-  tx.columns = [
+  const txs = wb.addWorksheet('Transaksi');
+  txs.columns = [
     { header: 'Order', key: 'id', width: 12 },
     { header: 'Waktu', key: 'time', width: 20 },
     { header: 'No HP', key: 'phone', width: 16 },
@@ -172,11 +197,12 @@ dashboardRouter.get('/export', async (req, res) => {
     { header: 'Total', key: 'total', width: 12 },
     { header: 'Status', key: 'status', width: 20 },
   ];
-  for (const o of all<OrderRow>('SELECT * FROM orders WHERE created_at >= ? AND created_at < ? ORDER BY created_at', dayStart(range.from), dayEnd(range.to))) {
-    const d = serializeOrder(o);
-    tx.addRow({ id: d.id, time: new Date(d.createdAt).toLocaleString('id-ID'), phone: d.phone, kiosk: d.kiosk?.letter, pages: d.totalPages, type: d.printType, total: d.total, status: d.statusLabel });
+  const m = await kioskMap();
+  for (const o of await all<OrderRow>(`SELECT * FROM orders WHERE ${between}${sc.sql} ORDER BY created_at`, range.from, tz(), range.to, tz(), ...sc.params)) {
+    const d = serializeOrder(o, m);
+    txs.addRow({ id: d.id, time: new Date(d.createdAt).toLocaleString('id-ID', { timeZone: tz() }), phone: d.phone, kiosk: d.kiosk?.letter, pages: d.totalPages, type: d.printType, total: d.total, status: d.statusLabel });
   }
-  tx.getRow(1).font = { bold: true };
+  txs.getRow(1).font = { bold: true };
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="cetakin-dashboard-${range.from}_${range.to}.xlsx"`);
   await wb.xlsx.write(res);
@@ -184,36 +210,38 @@ dashboardRouter.get('/export', async (req, res) => {
 });
 
 /** Pencarian global di topbar */
-dashboardRouter.get('/search', (req, res) => {
-  const q = String(req.query.q ?? '').trim();
+dashboardRouter.get('/search', async (req, res) => {
+  const q = String(req.query.q ?? '').trim().slice(0, 50);
   if (q.length < 2) return res.json({ orders: [], customers: [] });
   const digits = q.replace(/\D/g, '').replace(/^62/, '0');
-  const orders = all<OrderRow>(
-    `SELECT * FROM orders WHERE id LIKE ? ${digits.length >= 3 ? 'OR phone LIKE ?' : ''} ORDER BY created_at DESC LIMIT 6`,
-    `%${q.replace(/^#/, '').toUpperCase()}%`,
-    ...(digits.length >= 3 ? [`%${digits}%`] : []),
-  ).map((o) => serializeOrder(o));
+  const sc = scope(req);
+  const esc = (v: string) => v.replace(/[\\%_]/g, (x) => '\\' + x);
+  const orders = await orderDTOs(
+    await all<OrderRow>(
+      `SELECT * FROM orders WHERE (id ILIKE ? ${digits.length >= 3 ? 'OR phone LIKE ?' : ''})${sc.sql} ORDER BY created_at DESC LIMIT 6`,
+      `%${esc(q.replace(/^#/, ''))}%`,
+      ...(digits.length >= 3 ? [`%${digits}%`] : []),
+      ...sc.params,
+    ),
+  );
   const customers =
     digits.length >= 3
-      ? all<{ phone: string }>('SELECT phone FROM customers WHERE phone LIKE ? LIMIT 6', `%${digits}%`).map((c) => ({
-          phone: c.phone,
-          phoneMasked: maskPhone(c.phone),
-        }))
+      ? (await all<{ phone: string }>('SELECT phone FROM customers WHERE phone LIKE ? LIMIT 6', `%${digits}%`)).map((c) => ({ phone: c.phone, phoneMasked: maskPhone(c.phone) }))
       : [];
   res.json({ orders, customers });
 });
 
-dashboardRouter.get('/notifications', (_req, res) => {
-  const items = all<{ id: number; type: string; title: string; body: string; order_id: string | null; read: number; created_at: string }>(
+dashboardRouter.get('/notifications', async (_req, res) => {
+  const items = await all<{ id: number; type: string; title: string; body: string; order_id: string | null; read: number; created_at: string }>(
     'SELECT * FROM notifications ORDER BY created_at DESC LIMIT 30',
   );
   res.json({
-    unread: one<{ n: number }>('SELECT COUNT(*) n FROM notifications WHERE read = 0')!.n,
+    unread: (await one<{ n: number }>('SELECT COUNT(*) n FROM notifications WHERE read = 0'))!.n,
     items: items.map((n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, orderId: n.order_id, read: !!n.read, createdAt: n.created_at })),
   });
 });
 
-dashboardRouter.post('/notifications/read', (_req, res) => {
-  run('UPDATE notifications SET read = 1 WHERE read = 0');
+dashboardRouter.post('/notifications/read', async (_req, res) => {
+  await run('UPDATE notifications SET read = 1 WHERE read = 0');
   res.json({ ok: true });
 });

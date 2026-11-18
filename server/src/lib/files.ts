@@ -82,13 +82,18 @@ export async function convertDocxToPdf(filePath: string): Promise<string | null>
   const soffice = await findSoffice();
   if (!soffice) return null;
   const outDir = path.dirname(filePath);
+  // File disimpan dengan nama acak .bin; LibreOffice butuh ekstensi .docx untuk mengenali formatnya
+  const tmp = filePath.replace(/\.[^.]+$/, '') + '.docx';
   try {
-    await execFileAsync(soffice, ['--headless', '--convert-to', 'pdf', '--outdir', outDir, filePath], { timeout: 120000 });
+    await fs.copyFile(filePath, tmp);
+    await execFileAsync(soffice, ['--headless', '--norestore', '--convert-to', 'pdf', '--outdir', outDir, tmp], { timeout: 120000 });
     const out = filePath.replace(/\.[^.]+$/, '') + '.pdf';
     await fs.access(out);
     return out;
   } catch {
     return null;
+  } finally {
+    await fs.unlink(tmp).catch(() => {});
   }
 }
 

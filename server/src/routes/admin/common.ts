@@ -1,52 +1,62 @@
 import type { Request } from 'express';
+import { config } from '../../config.js';
+import { scopedKioskId } from '../../middleware/auth.js';
 
 export const PAID_STATUSES = ['paid', 'printing', 'printed', 'print_paused', 'print_failed'] as const;
 export const PAID_IN = `('${PAID_STATUSES.join("','")}')`;
+export const isPaidStatus = (s: string) => (PAID_STATUSES as readonly string[]).includes(s);
 
-const pad = (n: number) => String(n).padStart(2, '0');
-export const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** Tanggal hari ini (YYYY-MM-DD) di zona waktu kiosk */
+export function localDate(d = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: config.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
 
-/** YYYY-MM-DD (waktu lokal) → batas ISO UTC */
-export function dayStart(date: string): string {
-  return new Date(`${date}T00:00:00`).toISOString();
-}
-export function dayEnd(date: string): string {
-  const d = new Date(`${date}T00:00:00`);
-  d.setDate(d.getDate() + 1);
-  return d.toISOString();
-}
+export const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+
+/** Fragmen SQL: awal hari lokal (timestamptz). Parameter: [tanggal, zona]. */
+export const START_OF_DAY = '((?::date)::timestamp AT TIME ZONE ?)';
+/** Fragmen SQL: awal hari berikutnya (batas eksklusif). */
+export const END_OF_DAY = '(((?::date) + 1)::timestamp AT TIME ZONE ?)';
+export const tz = () => config.timezone;
 
 export interface TxFilter {
   where: string;
   params: (string | number)[];
 }
 
-/** Filter transaksi bersama untuk daftar, statistik, dan export. */
-export function buildTxFilter(q: Request['query'], opts: { ignoreStatus?: boolean } = {}): TxFilter {
+/** Filter transaksi bersama untuk daftar, statistik, dan export. Semua nilai lewat parameter (anti SQL injection). */
+export function buildTxFilter(req: Request, opts: { ignoreStatus?: boolean } = {}): TxFilter {
+  const q = req.query;
   const where: string[] = [];
   const params: (string | number)[] = [];
-  const s = (k: string) => (typeof q[k] === 'string' && q[k] !== '' ? (q[k] as string) : undefined);
+  const s = (k: string) => (typeof q[k] === 'string' && q[k] !== '' ? (q[k] as string).slice(0, 100) : undefined);
 
+  const scope = scopedKioskId(req);
+  if (scope !== null) {
+    where.push('o.kiosk_id = ?');
+    params.push(scope);
+  }
   const search = s('q');
   if (search) {
     const digits = search.replace(/\D/g, '');
-    const conds = ['o.id LIKE ?', 'o.file_names LIKE ?'];
-    params.push(`%${search.replace(/^#/, '').toUpperCase()}%`, `%${search}%`);
+    const conds = ['o.id ILIKE ?', 'o.file_names ILIKE ?'];
+    const esc = (v: string) => v.replace(/[\\%_]/g, (m) => '\\' + m);
+    params.push(`%${esc(search.replace(/^#/, ''))}%`, `%${esc(search)}%`);
     if (digits.length >= 3) {
       conds.push('o.phone LIKE ?');
       params.push(`%${digits.replace(/^62/, '0')}%`);
     }
     where.push(`(${conds.join(' OR ')})`);
   }
-  if (s('from')) {
-    where.push('o.created_at >= ?');
-    params.push(dayStart(s('from')!));
+  if (isDate(s('from'))) {
+    where.push(`o.created_at >= ${START_OF_DAY}`);
+    params.push(s('from')!, tz());
   }
-  if (s('to')) {
-    where.push('o.created_at < ?');
-    params.push(dayEnd(s('to')!));
+  if (isDate(s('to'))) {
+    where.push(`o.created_at < ${END_OF_DAY}`);
+    params.push(s('to')!, tz());
   }
-  if (s('kiosk') && s('kiosk') !== 'all') {
+  if (s('kiosk') && s('kiosk') !== 'all' && Number.isInteger(Number(s('kiosk')))) {
     where.push('o.kiosk_id = ?');
     params.push(Number(s('kiosk')));
   }

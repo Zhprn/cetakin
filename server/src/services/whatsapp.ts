@@ -1,5 +1,5 @@
 import { config } from '../config.js';
-import { run, nowIso } from '../db.js';
+import { nowIso, run } from '../db.js';
 import { maskPhone, rupiah, toWhatsAppNumber } from '../lib/util.js';
 import type { OrderRow } from '../types.js';
 
@@ -12,6 +12,7 @@ export async function sendWhatsApp(phone: string, message: string): Promise<bool
         method: 'POST',
         headers: { Authorization: config.fonnteToken, 'Content-Type': 'application/json' },
         body: JSON.stringify({ target: toWhatsAppNumber(phone), message }),
+        signal: AbortSignal.timeout(15_000),
       });
       if (!res.ok) status = `failed:${res.status}`;
     } else {
@@ -20,18 +21,15 @@ export async function sendWhatsApp(phone: string, message: string): Promise<bool
   } catch (e) {
     status = `failed:${(e as Error).message}`;
   }
-  run('INSERT INTO message_log(phone, message, status, created_at) VALUES (?, ?, ?, ?)', phone, message, status, nowIso());
+  // Log hanya menyimpan nomor tersamar, tidak menyimpan isi lengkap nomor
+  await run('INSERT INTO message_log(phone, message, status, created_at) VALUES (?, ?, ?, ?)', maskPhone(phone), message, status, nowIso()).catch(
+    () => {},
+  );
   return status === 'sent';
 }
 
 export function receiptMessage(o: OrderRow, kioskName: string): string {
-  const lines = [
-    `*Struk Cetakin* — Order #${o.id}`,
-    `Print Job ID: ${o.print_job_id}`,
-    `Kiosk: ${kioskName}`,
-    `Dokumen: ${o.file_names}`,
-    '',
-  ];
+  const lines = [`*Struk Cetakin* — Order #${o.id}`, `Print Job ID: ${o.print_job_id}`, `Kiosk: ${kioskName}`, `Dokumen: ${o.file_names}`, ''];
   if (o.bw_pages) lines.push(`Hitam-putih  ${o.bw_pages} × ${rupiah(o.price_bw)} = ${rupiah(o.bw_pages * o.price_bw)}`);
   if (o.color_pages) lines.push(`Berwarna     ${o.color_pages} × ${rupiah(o.price_color)} = ${rupiah(o.color_pages * o.price_color)}`);
   if (o.discount) lines.push(`Promo ${o.promo_name ?? ''}: -${rupiah(o.discount)}`);

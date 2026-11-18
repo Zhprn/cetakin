@@ -1,8 +1,9 @@
 import type { Server as HttpServer } from 'node:http';
-import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
 import { config } from './config.js';
 import { one, run, nowIso } from './db.js';
+import { verifyKioskKey } from './lib/security.js';
+import { verifyAdminToken } from './middleware/auth.js';
 import type { KioskRow, SessionRow } from './types.js';
 
 let io: Server | null = null;
@@ -13,33 +14,57 @@ export const rooms = {
   admin: 'admin',
 };
 
+function cookieValue(header: string | undefined, name: string) {
+  const m = header?.split(';').map((c) => c.trim()).find((c) => c.startsWith(name + '='));
+  return m ? decodeURIComponent(m.slice(name.length + 1)) : undefined;
+}
+
 export function initRealtime(server: HttpServer) {
-  io = new Server(server, { cors: { origin: true, credentials: true }, path: '/socket.io' });
+  io = new Server(server, {
+    path: '/socket.io',
+    cors: { origin: config.corsOrigins, credentials: true },
+    maxHttpBufferSize: 1e4, // klien hanya mengirim pesan join kecil
+    serveClient: false,
+  });
 
   io.on('connection', (socket) => {
-    // Kiosk touchscreen bergabung dengan kode kiosk
-    socket.on('kiosk:join', (code: string) => {
-      const k = one<KioskRow>('SELECT * FROM kiosks WHERE code = ?', code);
-      if (!k) return;
+    const str = (v: unknown, max = 200) => (typeof v === 'string' && v.length <= max ? v : null);
+
+    // Layar kiosk: wajib kunci perangkat
+    socket.on('kiosk:join', async (payload: { code?: unknown; key?: unknown }) => {
+      const code = str(payload?.code, 30);
+      const key = str(payload?.key);
+      if (!code || !key) return;
+      const k = await one<KioskRow>('SELECT * FROM kiosks WHERE code = ?', code).catch(() => undefined);
+      if (!k || !verifyKioskKey(k, key)) return socket.emit('kiosk:unauthorized');
+      socket.data.kioskId = k.id;
       socket.join(rooms.kiosk(code));
-      run('UPDATE kiosks SET last_heartbeat = ? WHERE id = ?', nowIso(), k.id);
+      await run('UPDATE kiosks SET last_heartbeat = ? WHERE id = ?', nowIso(), k.id).catch(() => {});
     });
-    // HP pelanggan bergabung dengan token sesi upload
-    socket.on('session:join', (token: string) => {
-      const s = one<SessionRow>('SELECT * FROM sessions WHERE token = ?', token);
+    // Kiosk mengikuti sesi miliknya sendiri
+    socket.on('session:watch', async (id: unknown) => {
+      const sid = str(id, 36);
+      if (!sid || !socket.data.kioskId || !/^[0-9a-f-]{36}$/i.test(sid)) return;
+      const s = await one<SessionRow>('SELECT * FROM sessions WHERE id = ?', sid).catch(() => undefined);
+      if (s && s.kiosk_id === socket.data.kioskId) socket.join(rooms.session(s.id));
+    });
+    socket.on('session:unwatch', (id: unknown) => {
+      const sid = str(id, 36);
+      if (sid) socket.leave(rooms.session(sid));
+    });
+    // HP pelanggan: token sesi rahasia dari QR
+    socket.on('session:join', async (token: unknown) => {
+      const t = str(token, 100);
+      if (!t) return;
+      const s = await one<SessionRow>('SELECT * FROM sessions WHERE token = ?', t).catch(() => undefined);
       if (s) socket.join(rooms.session(s.id));
     });
-    // Kiosk juga mengikuti sesi aktifnya
-    socket.on('session:watch', (id: string) => socket.join(rooms.session(id)));
-    socket.on('session:unwatch', (id: string) => socket.leave(rooms.session(id)));
-    // Dashboard admin
-    socket.on('admin:join', (token: string) => {
-      try {
-        jwt.verify(token, config.jwtSecret);
-        socket.join(rooms.admin);
-      } catch {
-        socket.emit('admin:unauthorized');
-      }
+    // Dashboard admin: autentikasi dari cookie httpOnly
+    socket.on('admin:join', async () => {
+      const token = cookieValue(socket.handshake.headers.cookie, config.cookieName);
+      const user = token ? await verifyAdminToken(token).catch(() => null) : null;
+      if (user && !user.mustChangePassword) socket.join(rooms.admin);
+      else socket.emit('admin:unauthorized');
     });
   });
   return io;
