@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from './components/ui';
 import './index.css';
 import { AuthProvider, RequireAuth } from './lib/auth';
@@ -11,7 +11,6 @@ import LoginPage from './pages/admin/LoginPage';
 import SettingsPage from './pages/admin/SettingsPage';
 import TariffPage from './pages/admin/TariffPage';
 import TransactionsPage from './pages/admin/TransactionsPage';
-import HomePage from './pages/HomePage';
 import KioskApp from './pages/kiosk/KioskApp';
 import PayPage from './pages/mobile/PayPage';
 import UploadPage from './pages/mobile/UploadPage';
@@ -22,7 +21,8 @@ createRoot(document.getElementById('root')!).render(
       <ToastProvider>
         <AuthProvider>
           <Routes>
-            <Route path="/" element={<HomePage />} />
+            <Route path="/" element={<Navigate to="/admin" replace />} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
             {/* Layar sentuh kiosk */}
             <Route path="/kiosk/:code" element={<KioskApp />} />
             {/* HP pelanggan */}
