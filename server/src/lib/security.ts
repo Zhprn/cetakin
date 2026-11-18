@@ -34,11 +34,26 @@ declare module 'express-serve-static-core' {
   }
 }
 
-/** Endpoint layar kiosk: wajib header X-Kiosk-Key yang cocok dengan kiosk di URL (:code) */
+/** "default" di URL = kiosk utama dari KIOSK_CODE */
+export const resolveKioskCode = (code: string) => (code === 'default' ? config.kioskCode : code);
+
+/** Kiosk boleh dipakai pemanggil ini? (tanpa kunci bila KIOSK_REQUIRE_KEY=false) */
+export function kioskAllowed(kiosk: Pick<KioskRow, 'device_key_hash'>, key: string | undefined) {
+  return !config.kioskRequireKey || verifyKioskKey(kiosk, key);
+}
+
+/** ID sesi yang sedang dipegang layar kiosk (UUID acak, tidak bisa ditebak) */
+export function sessionIdFrom(req: Request): string | undefined {
+  const h = req.headers['x-session-id'];
+  return typeof h === 'string' && /^[0-9a-f-]{36}$/i.test(h) ? h : undefined;
+}
+
+/** Endpoint layar kiosk: kiosk dari URL (:code); bila KIOSK_REQUIRE_KEY=true wajib header X-Kiosk-Key yang cocok */
 export async function requireKiosk(req: Request, _res: Response, next: NextFunction) {
   try {
-    const k = await one<KioskRow>('SELECT * FROM kiosks WHERE code = ?', String(req.params.code ?? ''));
-    if (!k || !verifyKioskKey(k, kioskKeyFrom(req))) throw new HttpError(401, 'Perangkat kiosk belum terdaftar', 'KIOSK_UNAUTHORIZED');
+    const k = await one<KioskRow>('SELECT * FROM kiosks WHERE code = ?', resolveKioskCode(String(req.params.code ?? '')));
+    if (!k) throw new HttpError(404, 'Kiosk tidak ditemukan');
+    if (!kioskAllowed(k, kioskKeyFrom(req))) throw new HttpError(401, 'Perangkat kiosk belum terdaftar', 'KIOSK_UNAUTHORIZED');
     req.kiosk = k;
     next();
   } catch (e) {
@@ -46,14 +61,14 @@ export async function requireKiosk(req: Request, _res: Response, next: NextFunct
   }
 }
 
-/** Endpoint sesi dari layar kiosk: sesi harus milik kiosk pemegang kunci. */
+/** Endpoint sesi dari layar kiosk: sesi harus ada (ID acak di URL) dan milik kiosk pemegang kunci bila kunci diwajibkan. */
 export async function kioskOwnsSession(req: Request, sessionId: string): Promise<SessionRow> {
   if (!/^[0-9a-f-]{36}$/i.test(sessionId)) throw new HttpError(404, 'Sesi tidak ditemukan');
   const s = await one<SessionRow & { device_key_hash: string | null }>(
     'SELECT s.*, k.device_key_hash FROM sessions s JOIN kiosks k ON k.id = s.kiosk_id WHERE s.id = ?',
     sessionId,
   );
-  if (!s || !verifyKioskKey(s, kioskKeyFrom(req))) throw new HttpError(404, 'Sesi tidak ditemukan');
+  if (!s || !kioskAllowed(s, kioskKeyFrom(req))) throw new HttpError(404, 'Sesi tidak ditemukan');
   return s;
 }
 

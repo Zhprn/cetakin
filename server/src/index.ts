@@ -75,7 +75,7 @@ app.use(
   cors({
     origin: (origin, cb) => cb(null, !origin || config.corsOrigins.includes(origin)),
     credentials: true,
-    allowedHeaders: ['Content-Type', 'X-Requested-With', 'X-Kiosk-Key', 'X-Session-Token'],
+    allowedHeaders: ['Content-Type', 'X-Requested-With', 'X-Kiosk-Key', 'X-Session-Token', 'X-Session-Id'],
   }),
 );
 app.use(express.json({ limit: '200kb' }));

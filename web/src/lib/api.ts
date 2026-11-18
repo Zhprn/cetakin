@@ -45,6 +45,9 @@ export const kioskKey = {
   },
 };
 
+/** ID sesi yang sedang berjalan di layar kiosk — dipakai server untuk membatasi akses order & pratinjau */
+export const kioskSession = { id: null as string | null };
+
 type Query = Record<string, string | number | boolean | undefined | null>;
 
 export function qs(q?: Query): string {
@@ -59,6 +62,7 @@ function headersFor(path: string, json: boolean): Record<string, string> {
   const h: Record<string, string> = { 'X-Requested-With': 'cetakin' };
   if (json) h['Content-Type'] = 'application/json';
   if (activeKiosk && !path.startsWith('/admin')) h['X-Kiosk-Key'] = activeKiosk.key;
+  if (kioskSession.id && !path.startsWith('/admin')) h['X-Session-Id'] = kioskSession.id;
   return h;
 }
 

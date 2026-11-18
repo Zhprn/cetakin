@@ -21,9 +21,9 @@ createRoot(document.getElementById('root')!).render(
       <ToastProvider>
         <AuthProvider>
           <Routes>
-            <Route path="/" element={<Navigate to="/admin" replace />} />
-            <Route path="*" element={<Navigate to="/admin" replace />} />
-            {/* Layar sentuh kiosk */}
+            {/* Layar sentuh kiosk: root = kiosk utama */}
+            <Route path="/" element={<KioskApp />} />
+            <Route path="/kiosk" element={<Navigate to="/" replace />} />
             <Route path="/kiosk/:code" element={<KioskApp />} />
             {/* HP pelanggan */}
             <Route path="/k/:token" element={<UploadPage />} />
@@ -58,6 +58,7 @@ createRoot(document.getElementById('root')!).render(
                 }
               />
             </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AuthProvider>
       </ToastProvider>

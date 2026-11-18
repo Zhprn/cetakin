@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { all, nowIso, one, run } from '../db.js';
 import { calculateQuote, getTariff } from '../lib/pricing.js';
 import { createRouter } from '../lib/router.js';
-import { kioskKeyFrom, kioskOwnsSession, requireKiosk, verifyKioskKey } from '../lib/security.js';
+import { kioskKeyFrom, kioskOwnsSession, requireKiosk, sessionIdFrom, verifyKioskKey } from '../lib/security.js';
 import { addSeconds, HttpError, maskPhone, normalizePhone, randomToken, uuid } from '../lib/util.js';
 import { emitTo, rooms } from '../realtime.js';
 import { cancelOrder, cancelSession, createOrderFromSession, getOrder, orderDTO, regenerateQris, serializeKiosk } from '../services/orders.js';
@@ -51,8 +51,13 @@ const getSessionById = (id: string) => one<SessionRow>('SELECT * FROM sessions W
 async function kioskOwnsOrder(req: Request, id: string) {
   const o = await getOrder(String(id).slice(0, 20));
   if (!o) throw new HttpError(404, 'Order tidak ditemukan');
-  const k = await one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', o.kiosk_id);
-  if (!k || !verifyKioskKey(k, kioskKeyFrom(req))) throw new HttpError(404, 'Order tidak ditemukan');
+  if (config.kioskRequireKey) {
+    const k = await one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', o.kiosk_id);
+    if (!k || !verifyKioskKey(k, kioskKeyFrom(req))) throw new HttpError(404, 'Order tidak ditemukan');
+  } else if (!o.session_id || sessionIdFrom(req) !== o.session_id) {
+    // Tanpa kunci perangkat: hanya layar yang memegang ID sesi order ini (UUID acak) yang boleh mengaksesnya
+    throw new HttpError(404, 'Order tidak ditemukan');
+  }
   return o;
 }
 

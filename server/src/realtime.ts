@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { config } from './config.js';
 import { one, run, nowIso } from './db.js';
-import { verifyKioskKey } from './lib/security.js';
+import { kioskAllowed, resolveKioskCode } from './lib/security.js';
 import { verifyAdminToken } from './middleware/auth.js';
 import type { KioskRow, SessionRow } from './types.js';
 
@@ -32,11 +32,12 @@ export function initRealtime(server: HttpServer) {
 
     // Layar kiosk: wajib kunci perangkat
     socket.on('kiosk:join', async (payload: { code?: unknown; key?: unknown }) => {
-      const code = str(payload?.code, 30);
-      const key = str(payload?.key);
-      if (!code || !key) return;
+      const raw = str(payload?.code, 30);
+      const key = str(payload?.key) ?? undefined;
+      if (!raw) return;
+      const code = resolveKioskCode(raw);
       const k = await one<KioskRow>('SELECT * FROM kiosks WHERE code = ?', code).catch(() => undefined);
-      if (!k || !verifyKioskKey(k, key)) return socket.emit('kiosk:unauthorized');
+      if (!k || !kioskAllowed(k, key)) return socket.emit('kiosk:unauthorized');
       socket.data.kioskId = k.id;
       socket.join(rooms.kiosk(code));
       await run('UPDATE kiosks SET last_heartbeat = ? WHERE id = ?', nowIso(), k.id).catch(() => {});

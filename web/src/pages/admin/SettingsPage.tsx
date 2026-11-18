@@ -212,7 +212,7 @@ export default function SettingsPage() {
                   <Button size="sm" variant={k.paired ? 'ghost' : 'primary'} onClick={() => pairKiosk(k)}>
                     <KeyRound className="h-3.5 w-3.5" /> {k.paired ? 'Ganti kunci' : 'Pasangkan'}
                   </Button>
-                  <a href={`/kiosk/${k.code}`} target="_blank" rel="noreferrer">
+                  <a href="/" target="_blank" rel="noreferrer">
                     <Button size="sm" variant="ghost">
                       Buka layar <ExternalLink className="h-3.5 w-3.5" />
                     </Button>

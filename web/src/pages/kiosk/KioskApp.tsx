@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { api, ApiError, kioskKey } from '../../lib/api';
+import { api, ApiError, kioskKey, kioskSession } from '../../lib/api';
 import { getSocket, useSocketEvent, useSocketJoin } from '../../lib/socket';
 import type { Kiosk, KioskInfo, Order, PrintProgress, Session } from '../../types';
 import { PayScreen } from './PayScreen';
@@ -18,7 +18,8 @@ const STEP_INDEX: Record<Step, number> = { welcome: -1, phone: 0, upload: 1, sel
 const IDLE_TIMEOUT: Partial<Record<Step, number>> = { phone: 90, select: 240 };
 
 export default function KioskApp() {
-  const { code = 'CTK-A01' } = useParams();
+  // Tanpa kode di URL (halaman root) = kiosk utama dari KIOSK_CODE di server
+  const { code = 'default' } = useParams();
   // Kunci perangkat: dari link pemasangan (#key=...) sekali, lalu disimpan di browser kiosk
   const [key, setKey] = useState<string | null>(() => {
     const fromHash = new URLSearchParams(window.location.hash.slice(1)).get('key');
@@ -28,7 +29,8 @@ export default function KioskApp() {
     }
     return kioskKey.use(code);
   });
-  const [needsPairing, setNeedsPairing] = useState(!key);
+  // Layar pemasangan hanya muncul bila server mewajibkan kunci perangkat (KIOSK_REQUIRE_KEY=true)
+  const [needsPairing, setNeedsPairing] = useState(false);
   const [info, setInfo] = useState<KioskInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>('welcome');
@@ -43,7 +45,6 @@ export default function KioskApp() {
   stepRef.current = step;
 
   const loadInfo = useCallback(() => {
-    if (!kioskKey.active) return;
     api
       .get<KioskInfo>(`/kiosks/${code}`)
       .then((d) => {
@@ -94,7 +95,10 @@ export default function KioskApp() {
   }, [loadError, loadInfo, needsPairing]);
 
   // ------------------------------------------------------------- realtime
-  useSocketJoin('kiosk:join', key && !needsPairing ? { code, key } : null);
+  useSocketJoin('kiosk:join', needsPairing ? null : { code, key: key ?? '' });
+  useEffect(() => {
+    kioskSession.id = session?.id ?? null;
+  }, [session?.id]);
   useEffect(() => {
     if (!session) return;
     const s = getSocket();

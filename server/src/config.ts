@@ -67,6 +67,14 @@ const schema = z
      */
     ALLOW_MOCK_PAYMENT: bool,
 
+    /** Kode kiosk yang dibuka di halaman root (/) */
+    KIOSK_CODE: z.string().default('CTK-A01'),
+    /**
+     * true = layar kiosk wajib kunci perangkat (untuk banyak kiosk/cabang).
+     * false = 1 kiosk tanpa kunci; akses sesi & order tetap dibatasi dengan ID sesi acak.
+     */
+    KIOSK_REQUIRE_KEY: bool,
+
     SEED_ADMIN_NAME: z.string().default('Super Admin'),
     SEED_ADMIN_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.string().email().optional()),
     SEED_ADMIN_PASSWORD: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
@@ -125,6 +133,8 @@ export const config = {
   maxPagesPerSession: env.MAX_PAGES_PER_SESSION,
   paymentProvider: env.PAYMENT_PROVIDER,
   demoPayment: env.NODE_ENV === 'production' && env.PAYMENT_PROVIDER === 'mock',
+  kioskCode: env.KIOSK_CODE,
+  kioskRequireKey: env.KIOSK_REQUIRE_KEY,
   midtransServerKey: env.MIDTRANS_SERVER_KEY,
   midtransProduction: env.MIDTRANS_IS_PRODUCTION,
   qrisNmid: env.QRIS_NMID,

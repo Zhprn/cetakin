@@ -5,7 +5,7 @@ import { config } from '../config.js';
 import { all, nowIso, one, run } from '../db.js';
 import { processUpload, safeUnlink } from '../lib/files.js';
 import { createRouter } from '../lib/router.js';
-import { kioskKeyFrom, verifyKioskKey } from '../lib/security.js';
+import { kioskKeyFrom, sessionIdFrom, verifyKioskKey } from '../lib/security.js';
 import { addSeconds, HttpError, safeFileName, shortCode, uuid } from '../lib/util.js';
 import { emitTo, rooms } from '../realtime.js';
 import type { DocumentRow, KioskRow, SessionRow } from '../types.js';
@@ -130,6 +130,7 @@ async function canViewDocument(req: Request, d: DocumentRow) {
   if (!s || s.status === 'completed' || s.status === 'cancelled') return false;
   const token = req.headers['x-session-token'];
   if (typeof token === 'string' && token === s.token) return true;
+  if (!config.kioskRequireKey) return sessionIdFrom(req) === s.id;
   return verifyKioskKey(s as unknown as KioskRow, kioskKeyFrom(req));
 }
 
