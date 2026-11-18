@@ -9,10 +9,11 @@ interface Props {
   busy: boolean;
   onCancel: () => void;
   onRegenerate: () => void;
+  nmid: string;
 }
 
 /** QR Bayar: rincian tagihan + QRIS. Cetak dimulai otomatis setelah lunas. */
-export function PayScreen({ order, busy, onCancel, onRegenerate }: Props) {
+export function PayScreen({ order, busy, nmid, onCancel, onRegenerate }: Props) {
   const { seconds, label } = useCountdown(order.expiresAt);
   const expired = order.status === 'expired' || seconds <= 0;
   const formula = [
@@ -59,7 +60,7 @@ export function PayScreen({ order, busy, onCancel, onRegenerate }: Props) {
               </div>
             )}
           </div>
-          <p className="mt-4 text-[17px] font-bold tracking-wide">QRIS · NMID ID1026xxxx</p>
+          <p className="mt-4 text-[17px] font-bold tracking-wide">QRIS · NMID {nmid}</p>
         </div>
         <p className="mt-[38px] text-center text-[16px] text-muted">Semua e-wallet &amp; m-banking (GoPay, OVO, DANA, BCA, Mandiri)</p>
         <div

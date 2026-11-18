@@ -25,6 +25,7 @@ export interface Kiosk {
   inkBlackPct: number;
   inkColorPct: number;
   active: boolean;
+  paired: boolean;
   lastHeartbeat: string | null;
 }
 
@@ -48,6 +49,7 @@ export interface KioskInfo {
   kiosk: Kiosk;
   tariff: Pick<Tariff, 'bw' | 'color' | 'serviceFee' | 'minTransaction' | 'rounding'>;
   maxFileSizeMb: number;
+  qrisNmid: string;
 }
 
 export interface DocumentInfo {

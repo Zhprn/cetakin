@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { api, ApiError } from '../../lib/api';
+import { api, ApiError, kioskKey } from '../../lib/api';
 import { getSocket, useSocketEvent, useSocketJoin } from '../../lib/socket';
 import type { Kiosk, KioskInfo, Order, PrintProgress, Session } from '../../types';
 import { PayScreen } from './PayScreen';
@@ -10,6 +10,7 @@ import { initialPages, SelectScreen, type PageItem } from './SelectScreen';
 import { KioskHeader, KioskStage, KioskToast, Spinner } from './ui';
 import { UploadScreen } from './UploadScreen';
 import { WelcomeScreen } from './WelcomeScreen';
+import { PairScreen } from './PairScreen';
 
 type Step = 'welcome' | 'phone' | 'upload' | 'select' | 'pay' | 'print';
 const STEP_INDEX: Record<Step, number> = { welcome: -1, phone: 0, upload: 1, select: 2, pay: 3, print: 4 };
@@ -18,6 +19,16 @@ const IDLE_TIMEOUT: Partial<Record<Step, number>> = { phone: 90, select: 240 };
 
 export default function KioskApp() {
   const { code = 'CTK-A01' } = useParams();
+  // Kunci perangkat: dari link pemasangan (#key=...) sekali, lalu disimpan di browser kiosk
+  const [key, setKey] = useState<string | null>(() => {
+    const fromHash = new URLSearchParams(window.location.hash.slice(1)).get('key');
+    if (fromHash) {
+      kioskKey.set(code, fromHash);
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    return kioskKey.use(code);
+  });
+  const [needsPairing, setNeedsPairing] = useState(!key);
   const [info, setInfo] = useState<KioskInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>('welcome');
@@ -32,17 +43,41 @@ export default function KioskApp() {
   stepRef.current = step;
 
   const loadInfo = useCallback(() => {
+    if (!kioskKey.active) return;
     api
       .get<KioskInfo>(`/kiosks/${code}`)
       .then((d) => {
         setInfo(d);
         setLoadError(null);
+        setNeedsPairing(false);
       })
-      .catch((e: Error) => setLoadError(e.message));
+      .catch((e: ApiError) => {
+        if (e.status === 401) setNeedsPairing(true);
+        else setLoadError(e.message);
+      });
   }, [code]);
 
+  const pair = (k: string) => {
+    kioskKey.set(code, k.trim());
+    setKey(k.trim());
+    setNeedsPairing(false);
+    setLoadError(null);
+  };
+  useEffect(loadInfo, [key, loadInfo]);
+  // Link pemasangan dibuka di tab yang sudah menampilkan kiosk (hanya #key yang berubah)
   useEffect(() => {
-    loadInfo();
+    const onHash = () => {
+      const k = new URLSearchParams(window.location.hash.slice(1)).get('key');
+      if (!k) return;
+      window.history.replaceState(null, '', window.location.pathname);
+      pair(k);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useSocketEvent('kiosk:unauthorized', () => setNeedsPairing(true));
+
+  useEffect(() => {
     const t = setInterval(loadInfo, 60_000); // tarif bisa berubah
     const hb = setInterval(() => api.post(`/kiosks/${code}/heartbeat`).catch(() => {}), 30_000);
     return () => {
@@ -53,13 +88,13 @@ export default function KioskApp() {
 
   // Server belum siap (mis. baru dinyalakan): coba lagi tiap 3 detik
   useEffect(() => {
-    if (!loadError) return;
+    if (!loadError || needsPairing) return;
     const t = setTimeout(loadInfo, 3000);
     return () => clearTimeout(t);
-  }, [loadError, loadInfo]);
+  }, [loadError, loadInfo, needsPairing]);
 
   // ------------------------------------------------------------- realtime
-  useSocketJoin('kiosk:join', code);
+  useSocketJoin('kiosk:join', key && !needsPairing ? { code, key } : null);
   useEffect(() => {
     if (!session) return;
     const s = getSocket();
@@ -222,6 +257,13 @@ export default function KioskApp() {
   }, [step, reset]);
 
   // ------------------------------------------------------------- render
+  if (needsPairing) {
+    return (
+      <KioskStage>
+        <PairScreen code={code} hadKey={!!key} onPair={pair} />
+      </KioskStage>
+    );
+  }
   if (!info) {
     return (
       <KioskStage>
@@ -256,7 +298,7 @@ export default function KioskApp() {
         {step === 'select' && session && (
           <SelectScreen info={info} session={session} pages={pages} setPages={setPages} busy={busy} onBack={backToUpload} onSubmit={createOrder} />
         )}
-        {step === 'pay' && order && <PayScreen order={order} busy={busy} onCancel={cancelOrder} onRegenerate={regenerate} />}
+        {step === 'pay' && order && <PayScreen order={order} busy={busy} nmid={info.qrisNmid} onCancel={cancelOrder} onRegenerate={regenerate} />}
         {step === 'print' && order && <PrintScreen order={order} printed={printed} onDone={() => reset(false)} />}
         <KioskToast message={toast} onClose={() => setToast(null)} />
       </div>

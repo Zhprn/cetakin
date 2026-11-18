@@ -2,8 +2,9 @@ import { Bell, LayoutDashboard, LogOut, Receipt, Search, Settings, Tag, Users } 
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Logo } from '../../components/Logo';
+import { ChangePasswordCard } from './ChangePassword';
 import { Badge, StatusBadge } from '../../components/ui';
-import { api, auth } from '../../lib/api';
+import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { dateTime, longDate } from '../../lib/format';
 import { useSocketEvent, useSocketJoin } from '../../lib/socket';
@@ -20,7 +21,7 @@ const NAV = [
 export default function AdminLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  useSocketJoin('admin:join', auth.token);
+  useSocketJoin('admin:join', user ? {} : null);
 
   const initials = (user?.name ?? '?')
     .split(' ')
@@ -60,10 +61,7 @@ export default function AdminLayout() {
           <div className="min-w-0">
             <p className="truncate text-sm font-bold">{user?.name}</p>
             <button
-              onClick={() => {
-                logout();
-                navigate('/admin/login');
-              }}
+              onClick={() => void logout().then(() => navigate('/admin/login'))}
               className="flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline"
             >
               <LogOut className="h-3 w-3" /> Keluar
@@ -82,7 +80,7 @@ export default function AdminLayout() {
           </div>
         </header>
         <main className="mx-auto max-w-[1157px] px-6 py-6">
-          <Outlet />
+          {user?.mustChangePassword ? <ChangePasswordCard forced /> : <Outlet />}
         </main>
       </div>
     </div>

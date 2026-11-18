@@ -1,6 +1,6 @@
 import { AlertCircle, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { Logo } from '../../components/Logo';
 import { api, ApiError } from '../../lib/api';
 import { rupiah, useCountdown } from '../../lib/format';
@@ -16,6 +16,8 @@ const CHANNELS = ['GoPay', 'OVO', 'DANA', 'ShopeePay', 'BCA', 'Mandiri'];
  */
 export default function PayPage() {
   const { orderId = '' } = useParams();
+  const [params] = useSearchParams();
+  const ref = params.get('ref') ?? '';
   const [order, setOrder] = useState<(Order & { mock: boolean }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [channel, setChannel] = useState('GoPay');
@@ -23,13 +25,13 @@ export default function PayPage() {
   const { seconds, label } = useCountdown(order?.expiresAt);
 
   useEffect(() => {
-    api.get<Order & { mock: boolean }>(`/pay/${orderId}`).then(setOrder).catch((e: ApiError) => setError(e.message));
-  }, [orderId]);
+    api.get<Order & { mock: boolean }>(`/pay/${orderId}`, { ref }).then(setOrder).catch((e: ApiError) => setError(e.message));
+  }, [orderId, ref]);
 
   const pay = async () => {
     setPaying(true);
     try {
-      const o = await api.post<Order>(`/pay/${orderId}/simulate`, { channel });
+      const o = await api.post<Order>(`/pay/${orderId}/simulate`, { channel, ref });
       setOrder((x) => (x ? { ...x, ...o } : x));
     } catch (e) {
       setError((e as Error).message);

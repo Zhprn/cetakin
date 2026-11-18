@@ -1,4 +1,5 @@
-import { ExternalLink, Plus } from 'lucide-react';
+import { Copy, ExternalLink, KeyRound, Plus } from 'lucide-react';
+import { PASSWORD_HINT, passwordValid } from './ChangePassword';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Meter, Modal, SectionTitle, Select, Table, Toggle, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -27,13 +28,26 @@ export default function SettingsPage() {
   const [form, setForm] = useState<UserForm>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [kioskEdit, setKioskEdit] = useState<Partial<Kiosk> | null>(null);
+  const [pairing, setPairing] = useState<{ code: string; key: string } | null>(null);
+  const [auditLog, setAuditLog] = useState<{ id: number; email: string | null; action: string; target: string | null; ip: string | null; createdAt: string }[]>([]);
   const toast = useToast();
 
   const load = useCallback(() => {
     api.get<AdminUser[]>('/admin/users').then(setUsers).catch(() => {});
     api.get<Kiosk[]>('/admin/kiosks').then(setKiosks).catch(() => {});
+    api.get<typeof auditLog>('/admin/audit', { limit: 15 }).then(setAuditLog).catch(() => {});
   }, []);
   useEffect(load, [load]);
+
+  const pairKiosk = async (k: Kiosk) => {
+    if (k.paired && !confirm(`Buat kunci baru untuk ${k.name}? Layar kiosk yang sedang terpasang akan terputus.`)) return;
+    try {
+      setPairing(await api.post<{ code: string; key: string }>(`/admin/kiosks/${k.id}/device-key`));
+      load();
+    } catch (e) {
+      toast((e as Error).message, 'err');
+    }
+  };
 
   const save = async () => {
     setBusy(true);
@@ -133,7 +147,7 @@ export default function SettingsPage() {
                 ))}
               </Select>
             </Field>
-            <Field label={form.id ? 'Reset password (opsional)' : 'Password sementara'} className="col-span-2">
+            <Field label={form.id ? 'Reset password (opsional)' : 'Password sementara'} hint={PASSWORD_HINT} className="col-span-2">
               <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="••••••••" autoComplete="new-password" />
             </Field>
             <div className="col-span-2 flex flex-col items-start gap-3">
@@ -145,7 +159,7 @@ export default function SettingsPage() {
             <Button variant="outline" onClick={() => setForm(EMPTY)}>
               Batal
             </Button>
-            <Button onClick={save} disabled={busy || !form.name || !form.email || (!form.id && form.password.length < 8)}>
+            <Button onClick={save} disabled={busy || !form.name || !form.email || (!form.id && !passwordValid(form.password)) || (!!form.password && !passwordValid(form.password))}>
               Simpan User
             </Button>
           </div>
@@ -165,7 +179,7 @@ export default function SettingsPage() {
                   <div>
                     <p className="font-bold">{k.name}</p>
                     <p className="text-xs text-muted">
-                      {k.code} · Layar awal {k.theme === 'dark' ? 'hitam' : 'putih'}
+                      {k.code} · Layar awal {k.theme === 'dark' ? 'hitam' : 'putih'} · {k.paired ? 'perangkat terpasang' : <span className="font-semibold text-amber-600">belum dipasangkan</span>}
                     </p>
                   </div>
                   <PrinterStatus k={k} />
@@ -195,6 +209,9 @@ export default function SettingsPage() {
                   <Button size="sm" variant="ghost" onClick={() => setKioskEdit(k)}>
                     Ubah
                   </Button>
+                  <Button size="sm" variant={k.paired ? 'ghost' : 'primary'} onClick={() => pairKiosk(k)}>
+                    <KeyRound className="h-3.5 w-3.5" /> {k.paired ? 'Ganti kunci' : 'Pasangkan'}
+                  </Button>
                   <a href={`/kiosk/${k.code}`} target="_blank" rel="noreferrer">
                     <Button size="sm" variant="ghost">
                       Buka layar <ExternalLink className="h-3.5 w-3.5" />
@@ -207,7 +224,52 @@ export default function SettingsPage() {
         </Card>
       </div>
 
+      <Card>
+        <h2 className="p-5 font-bold">Log aktivitas admin</h2>
+        <Table head={['Waktu', 'Admin', 'Aksi', 'Target', 'IP']} empty={auditLog.length === 0}>
+          {auditLog.map((a) => (
+            <tr key={a.id}>
+              <td className="px-4 py-3">{`${relativeDay(a.createdAt)} ${time(a.createdAt)}`}</td>
+              <td className="px-4 py-3">{a.email ?? '-'}</td>
+              <td className="px-4 py-3 font-mono text-xs">{a.action}</td>
+              <td className="px-4 py-3">{a.target ?? '-'}</td>
+              <td className="px-4 py-3 text-muted">{a.ip ?? '-'}</td>
+            </tr>
+          ))}
+        </Table>
+      </Card>
+
       <KioskModal kiosk={kioskEdit} onClose={() => setKioskEdit(null)} onSaved={load} />
+      <Modal open={!!pairing} onClose={() => setPairing(null)} title={`Kunci perangkat ${pairing?.code ?? ''}`} sub="Kunci hanya ditampilkan sekali. Simpan atau langsung buka link di layar kiosk.">
+        {pairing && <PairingInfo code={pairing.code} secret={pairing.key} />}
+      </Modal>
+    </div>
+  );
+}
+
+function PairingInfo({ code, secret }: { code: string; secret: string }) {
+  const link = `${window.location.origin}/kiosk/${code}#key=${secret}`;
+  const toast = useToast();
+  const copy = (v: string) => navigator.clipboard?.writeText(v).then(() => toast('Disalin'));
+  return (
+    <div className="space-y-4 text-sm">
+      <Field label="Link pemasangan (buka di browser layar kiosk)">
+        <div className="flex gap-2">
+          <Input readOnly value={link} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
+          <Button variant="outline" onClick={() => copy(link)}>
+            <Copy className="h-4 w-4" />
+          </Button>
+        </div>
+      </Field>
+      <Field label="Kunci perangkat (bila ingin ditempel manual)">
+        <div className="flex gap-2">
+          <Input readOnly value={secret} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
+          <Button variant="outline" onClick={() => copy(secret)}>
+            <Copy className="h-4 w-4" />
+          </Button>
+        </div>
+      </Field>
+      <p className="rounded-xl bg-amber-50 px-3 py-2 text-amber-800">Jangan bagikan kunci ini. Siapa pun yang memegangnya bisa mengoperasikan layar kiosk tersebut.</p>
     </div>
   );
 }

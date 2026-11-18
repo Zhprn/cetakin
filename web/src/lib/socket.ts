@@ -4,8 +4,14 @@ import { io, type Socket } from 'socket.io-client';
 let socket: Socket | null = null;
 
 export function getSocket(): Socket {
-  if (!socket) socket = io({ path: '/socket.io', transports: ['websocket', 'polling'] });
+  if (!socket) socket = io({ path: '/socket.io', transports: ['websocket', 'polling'], withCredentials: true });
   return socket;
+}
+
+/** Putus & buat ulang koneksi (mis. setelah logout/login agar cookie sesi terbaru dipakai). */
+export function resetSocket() {
+  socket?.disconnect();
+  socket = null;
 }
 
 /** Berlangganan event Socket.IO selama komponen terpasang. */
@@ -20,12 +26,13 @@ export function useSocketEvent<T>(event: string, handler: (payload: T) => void, 
   }, [event, ...deps]);
 }
 
-/** Emit "join" sekarang dan setiap kali tersambung ulang. */
-export function useSocketJoin(event: string, arg: string | null | undefined) {
+/** Emit "join" sekarang dan setiap kali tersambung ulang. payload null = belum siap. */
+export function useSocketJoin(event: string, payload: unknown) {
+  const arg = payload === null || payload === undefined ? null : JSON.stringify(payload);
   useEffect(() => {
-    if (!arg) return;
+    if (arg === null) return;
     const s = getSocket();
-    const join = () => s.emit(event, arg);
+    const join = () => s.emit(event, JSON.parse(arg));
     join();
     s.on('connect', join);
     return () => {

@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import type { AdminUser } from '../types';
-import { api, auth } from './api';
+import { api, setUnauthorizedHandler } from './api';
+import { resetSocket } from './socket';
 
 interface AuthState {
   user: AdminUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
 
@@ -16,14 +17,15 @@ export const useAuth = () => useContext(Ctx);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AdminUser | null>(null);
-  const [loading, setLoading] = useState(!!auth.token);
+  const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
-    if (!auth.token) return setLoading(false);
+    // Halaman kiosk/HP tidak butuh sesi admin
+    if (!location.pathname.startsWith('/admin')) return setLoading(false);
+    setLoading(true);
     try {
       setUser(await api.get<AdminUser>('/admin/auth/me'));
     } catch {
-      auth.token = null;
       setUser(null);
     } finally {
       setLoading(false);
@@ -31,16 +33,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    setUnauthorizedHandler(() => setUser(null));
     void refresh();
   }, [refresh]);
 
   const login = async (email: string, password: string) => {
-    const r = await api.post<{ token: string; user: AdminUser }>('/admin/auth/login', { email, password });
-    auth.token = r.token;
+    const r = await api.post<{ user: AdminUser }>('/admin/auth/login', { email, password });
+    resetSocket();
     setUser(r.user);
   };
-  const logout = () => {
-    auth.token = null;
+  const logout = async () => {
+    await api.post('/admin/auth/logout').catch(() => {});
+    resetSocket();
     setUser(null);
   };
 
@@ -48,9 +52,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 export function RequireAuth({ children, superAdmin }: { children: ReactNode; superAdmin?: boolean }) {
-  const { user, loading } = useAuth();
+  const { user, loading, refresh } = useAuth();
   const loc = useLocation();
-  if (loading) return <div className="flex h-full items-center justify-center text-sm text-muted">Memuat…</div>;
+  const [checked, setChecked] = useState(false);
+  // Navigasi dari halaman non-admin: cek sesi cookie sekali sebelum memutuskan redirect ke login
+  useEffect(() => {
+    if (!user && !checked) void refresh().finally(() => setChecked(true));
+    else setChecked(true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (loading || !checked) return <div className="flex h-full items-center justify-center text-sm text-muted">Memuat…</div>;
   if (!user) return <Navigate to="/admin/login" replace state={{ from: loc.pathname }} />;
   if (superAdmin && user.role !== 'super_admin') return <Navigate to="/admin" replace />;
   return <>{children}</>;

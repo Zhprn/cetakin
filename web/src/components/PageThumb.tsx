@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { FileText } from 'lucide-react';
+import { fetchPreview } from '../lib/api';
 import type { DocumentInfo } from '../types';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -11,7 +12,8 @@ const docCache = new Map<string, Promise<pdfjs.PDFDocumentProxy>>();
 function loadPdf(docId: string) {
   let p = docCache.get(docId);
   if (!p) {
-    p = pdfjs.getDocument({ url: `/api/documents/${docId}/preview` }).promise;
+    // File diambil dengan header kunci perangkat, bukan URL publik
+    p = fetchPreview(docId).then(async (b) => pdfjs.getDocument({ data: new Uint8Array(await b.arrayBuffer()) }).promise);
     p.catch(() => docCache.delete(docId));
     docCache.set(docId, p);
   }
@@ -56,11 +58,28 @@ export function PageThumb({ doc, page, grayscale, className = '' }: Props) {
   }, [doc.id, page, isPdf]);
 
   const filter = grayscale ? 'grayscale(1) contrast(1.05)' : undefined;
+  const [imgUrl, setImgUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (doc.kind !== 'image' || !doc.hasPreview) return;
+    let url: string | null = null;
+    let cancelled = false;
+    fetchPreview(doc.id)
+      .then((b) => {
+        if (cancelled) return;
+        url = URL.createObjectURL(b);
+        setImgUrl(url);
+      })
+      .catch(() => setFailed(true));
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [doc.id, doc.kind, doc.hasPreview]);
 
-  if (doc.kind === 'image' && doc.hasPreview) {
+  if (doc.kind === 'image' && doc.hasPreview && imgUrl) {
     return (
       <img
-        src={`/api/documents/${doc.id}/preview`}
+        src={imgUrl}
         alt={`${doc.name} halaman ${page}`}
         className={`h-full w-full bg-white object-contain ${className}`}
         style={{ filter }}
