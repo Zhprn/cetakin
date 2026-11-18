@@ -91,17 +91,17 @@ export default function SettingsPage() {
         <Table head={['Nama', 'Email', 'Role', 'Kiosk', 'Login terakhir', 'Status', '']}>
           {users.map((u) => (
             <tr key={u.id}>
-              <td className="font-semibold">
+              <td className="px-4 py-3 font-semibold">
                 {u.name} {u.id === me?.id && <span className="text-xs text-muted">(Anda)</span>}
               </td>
-              <td>{u.email}</td>
-              <td>{u.role === 'super_admin' ? 'Super admin' : 'Operator'}</td>
-              <td>{scopeLabel(u.kioskScope)}</td>
-              <td>{u.lastLogin ? `${relativeDay(u.lastLogin)} ${time(u.lastLogin)}` : '-'}</td>
-              <td>
+              <td className="px-4 py-3">{u.email}</td>
+              <td className="px-4 py-3">{u.role === 'super_admin' ? 'Super admin' : 'Operator'}</td>
+              <td className="px-4 py-3">{scopeLabel(u.kioskScope)}</td>
+              <td className="whitespace-nowrap px-4 py-3">{u.lastLogin ? `${relativeDay(u.lastLogin)} ${time(u.lastLogin)}` : '-'}</td>
+              <td className="px-4 py-3">
                 <Badge tone={u.active ? 'green' : 'slate'}>{u.active ? 'Aktif' : 'Nonaktif'}</Badge>
               </td>
-              <td>
+              <td className="px-4 py-3">
                 <Button
                   variant="subtle"
                   size="sm"
@@ -229,11 +229,11 @@ export default function SettingsPage() {
         <Table head={['Waktu', 'Admin', 'Aksi', 'Target', 'IP']} empty={auditLog.length === 0}>
           {auditLog.map((a) => (
             <tr key={a.id}>
-              <td>{`${relativeDay(a.createdAt)} ${time(a.createdAt)}`}</td>
-              <td>{a.email ?? '-'}</td>
-              <td className="font-mono text-xs">{a.action}</td>
-              <td>{a.target ?? '-'}</td>
-              <td className="text-muted">{a.ip ?? '-'}</td>
+              <td className="px-4 py-3">{`${relativeDay(a.createdAt)} ${time(a.createdAt)}`}</td>
+              <td className="px-4 py-3">{a.email ?? '-'}</td>
+              <td className="px-4 py-3 font-mono text-xs">{a.action}</td>
+              <td className="px-4 py-3">{a.target ?? '-'}</td>
+              <td className="px-4 py-3 text-muted">{a.ip ?? '-'}</td>
             </tr>
           ))}
         </Table>

@@ -1,4 +1,4 @@
-import { Ban, CreditCard, FileClock, FileX2, Search, Share, Users } from 'lucide-react';
+import { Ban, Download, Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, Field, Input, Modal, Pagination, SectionTitle, Select, StatCard, StatusBadge, Table, useToast } from '../../components/ui';
@@ -61,15 +61,15 @@ export default function CustomersPage() {
         sub="Diambil dari no HP yang diinput di kiosk"
         actions={
           <Button onClick={() => download('/admin/customers/export.xlsx', filters, 'cetakin-pelanggan.xlsx').catch((e: Error) => toast(e.message, 'err'))}>
-            <Share className="h-4 w-4" /> Export Excel
+            <Download className="h-4 w-4" /> Export Excel
           </Button>
         }
       />
       <div className="grid grid-cols-4 gap-4">
-        <StatCard icon={<Users className="h-5 w-5" />} label="Total transaksi" value={st ? num(st.transactions) : '…'} hint={st && `${num(st.customers)} pelanggan terdaftar`} />
-        <StatCard icon={<CreditCard className="h-5 w-5" />} label="Lunas" value={st ? num(st.paid) : '…'} />
-        <StatCard icon={<FileClock className="h-5 w-5" />} label="Menunggu bayar" value={st ? num(st.pending) : '…'} />
-        <StatCard icon={<FileX2 className="h-5 w-5" />} label="Gagal cetak" value={st ? num(st.failed) : '…'} />
+        <StatCard label="Total transaksi" value={st ? num(st.transactions) : '…'} hint={st && `${num(st.customers)} pelanggan terdaftar`} />
+        <StatCard label="Lunas" value={st ? num(st.paid) : '…'} />
+        <StatCard label="Menunggu bayar" value={st ? num(st.pending) : '…'} />
+        <StatCard label="Gagal cetak" value={st ? num(st.failed) : '…'} />
       </div>
 
       <Card>
@@ -110,28 +110,25 @@ export default function CustomersPage() {
             </Select>
           </Field>
         </div>
-      </Card>
-
-      <div>
         <Table head={['No HP', 'Transaksi', 'Total Halaman', 'Total bayar', 'Preferensi', 'Pertama', 'Terakhir', 'Segmen']} empty={data?.items.length === 0}>
           {data?.items.map((c) => (
             <tr key={c.phone} onClick={() => openDetail(c.phone)} className="cursor-pointer hover:bg-slate-50">
-              <td className="font-semibold">{formatPhone(c.phone)}</td>
-              <td>{c.transactions}</td>
-              <td>{num(c.pages)}</td>
-              <td className="font-semibold">{rupiah(c.total)}</td>
-              <td>{c.preference}</td>
-              <td>{shortDate(c.firstSeen)}</td>
-              <td>{relativeDay(c.lastSeen)}</td>
-              <td>
+              <td className="px-4 py-3 font-semibold">{formatPhone(c.phone)}</td>
+              <td className="px-4 py-3">{c.transactions}</td>
+              <td className="px-4 py-3">{num(c.pages)}</td>
+              <td className="px-4 py-3 font-semibold">{rupiah(c.total)}</td>
+              <td className="px-4 py-3">{c.preference}</td>
+              <td className="whitespace-nowrap px-4 py-3">{shortDate(c.firstSeen)}</td>
+              <td className="whitespace-nowrap px-4 py-3">{relativeDay(c.lastSeen)}</td>
+              <td className="px-4 py-3">
                 <Badge tone={SEG_TONE[c.segment]}>{c.segmentLabel}</Badge>
               </td>
             </tr>
           ))}
         </Table>
         {data && <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
-        <p className="text-[13px] text-muted">Klik baris untuk membuka detail pelanggan.</p>
-      </div>
+        <p className="px-4 pb-4 text-xs text-muted">Klik baris untuk membuka detail pelanggan.</p>
+      </Card>
 
       <CustomerDetailModal phone={detail} onClose={() => openDetail(null)} onChanged={load} />
     </div>
@@ -225,13 +222,13 @@ function CustomerDetailModal({ phone, onClose, onChanged }: { phone: string | nu
           </Field>
           <div className="flex gap-3">
             <Link to={`/admin/transaksi?q=${d.phone}`} className="flex-1">
-              <Button variant="outline" className="w-full rounded-full">
+              <Button variant="outline" className="w-full">
                 Lihat Semua Transaksi
               </Button>
             </Link>
             <Button
               variant="danger"
-              className="flex-1 rounded-full"
+              className="flex-1"
               disabled={saving}
               onClick={() => {
                 if (d.blocked || confirm(`Blokir nomor ${formatPhone(d.phone)}? Nomor ini tidak bisa memulai sesi cetak di kiosk.`))

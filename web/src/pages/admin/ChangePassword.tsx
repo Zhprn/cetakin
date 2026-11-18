@@ -38,7 +38,7 @@ export function ChangePasswordCard({ forced }: { forced?: boolean }) {
   };
 
   return (
-    <Card className="mx-auto max-w-[480px] p-7">
+    <Card className="mx-auto max-w-[30rem] p-7">
       <div className="flex items-center gap-3">
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
           <KeyRound className="h-5 w-5" />

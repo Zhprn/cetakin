@@ -108,3 +108,32 @@ button {
 .dot-bounce {
   animation: dot-bounce 1.2s ease-in-out infinite;
 }
+
+/* ------------------------------------------------------------------
+   Panel admin: tampilan putih (desain awal) — biru, Plus Jakarta Sans.
+   Skala 75%: root font 12px selama halaman admin terbuka, jadi semua
+   ukuran rem (spacing, teks, ikon) ikut mengecil seperti zoom 75%.
+   ------------------------------------------------------------------ */
+html:has(.admin-theme) {
+  font-size: 12px;
+}
+html:has(.admin-theme) body {
+  background: #f6f8fc;
+}
+.admin-theme {
+  --color-brand-50: #eef4ff;
+  --color-brand-100: #dce7ff;
+  --color-brand-200: #bfd3ff;
+  --color-brand-300: #93b4ff;
+  --color-brand-400: #5f8bff;
+  --color-brand-500: #2f6bff;
+  --color-brand-600: #1f57e6;
+  --color-brand-700: #1946c2;
+  --color-brand-800: #193d9b;
+  --color-brand-900: #142f73;
+  --color-ink: #0f172a;
+  --color-muted: #64748b;
+  --color-line: #e5e9f2;
+  --color-canvas: #f6f8fc;
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+}

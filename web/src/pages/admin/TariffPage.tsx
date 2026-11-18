@@ -1,4 +1,4 @@
-import { ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Modal, SectionTitle, Select, Table, Toggle, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -78,13 +78,13 @@ export default function TariffPage() {
               Batal
             </Button>
             <Button onClick={save} disabled={saving}>
-              {saving ? 'Menyimpan…' : <>Simpan Tarif <ArrowRight className="h-4 w-4" /></>}
+              {saving ? 'Menyimpan…' : 'Simpan Tarif'}
             </Button>
           </>
         }
       />
       {data.scheduled && (
-        <p className="rounded-xl border border-sun-400 bg-sun-50 px-4 py-3 text-sm text-sun-700">
+        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
           Ada tarif terjadwal yang mulai berlaku {new Date(data.scheduled.effectiveFrom!).toLocaleString('id-ID')}. Tarif saat ini: B/W {rupiah(data.current.bw.price)}, Warna {rupiah(data.current.color.price)}.
         </p>
       )}
@@ -153,14 +153,14 @@ export default function TariffPage() {
         <Table head={['Nama', 'Jenis', 'Potongan', 'Periode', 'Status', '']} empty={data.promos.length === 0}>
           {data.promos.map((p) => (
             <tr key={p.id}>
-              <td className="font-semibold">{p.name}</td>
-              <td>{p.appliesTo === 'bw' ? 'B/W' : p.appliesTo === 'color' ? 'Warna' : 'Semua'}</td>
-              <td>{p.discountType === 'percent' ? `${p.discountValue}%` : `${rupiah(p.discountValue)} / hal`}</td>
-              <td>{promoPeriod(p)}</td>
-              <td>
+              <td className="px-4 py-3 font-semibold">{p.name}</td>
+              <td className="px-4 py-3">{p.appliesTo === 'bw' ? 'B/W' : p.appliesTo === 'color' ? 'Warna' : 'Semua'}</td>
+              <td className="px-4 py-3">{p.discountType === 'percent' ? `${p.discountValue}%` : `${rupiah(p.discountValue)} / hal`}</td>
+              <td className="px-4 py-3">{promoPeriod(p)}</td>
+              <td className="px-4 py-3">
                 <Badge tone={p.status === 'Aktif' ? 'green' : p.status === 'Terjadwal' ? 'blue' : 'slate'}>{p.status}</Badge>
               </td>
-              <td>
+              <td className="px-4 py-3">
                 <Button variant="subtle" size="sm" onClick={() => setPromo(p)}>
                   Detail
                 </Button>
@@ -175,9 +175,9 @@ export default function TariffPage() {
         <Table head={['Tanggal', 'Perubahan', 'Oleh']} empty={data.history.length === 0}>
           {data.history.map((h) => (
             <tr key={h.id}>
-              <td>{shortDate(h.date)}</td>
-              <td>{h.change}</td>
-              <td>{h.by}</td>
+              <td className="whitespace-nowrap px-4 py-3">{shortDate(h.date)}</td>
+              <td className="px-4 py-3">{h.change}</td>
+              <td className="px-4 py-3">{h.by}</td>
             </tr>
           ))}
         </Table>
@@ -249,7 +249,7 @@ function Simulation({ tariff }: { tariff: Tariff }) {
         <p className="text-xs text-muted">
           {pages} × {rupiah(price)} + layanan
         </p>
-        <p className="mt-1 text-[26px] font-extrabold text-brand-700">{rupiah(q?.total ?? 0)}</p>
+        <p className="mt-1 text-[1.625rem] font-extrabold text-brand-700">{rupiah(q?.total ?? 0)}</p>
       </div>
     </Card>
   );
@@ -301,7 +301,7 @@ function PromoModal({ promo, onClose, onSaved }: { promo: Partial<Promo> | null;
         </Field>
         <Field label="Potongan">
           <div className="flex gap-2">
-            <Select value={f.discountType} onChange={(e) => upd({ discountType: e.target.value as Promo['discountType'] })} className="w-[120px]">
+            <Select value={f.discountType} onChange={(e) => upd({ discountType: e.target.value as Promo['discountType'] })} className="w-[7.5rem]">
               <option value="percent">%</option>
               <option value="per_page">Rp / hal</option>
             </Select>
