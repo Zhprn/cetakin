@@ -1,4 +1,4 @@
-import { ArrowRight, Ban, Check, ChevronDown } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PageThumb } from '../../components/PageThumb';
 import { api } from '../../lib/api';
@@ -34,7 +34,7 @@ export function initialPages(docs: DocumentInfo[], prev: PageItem[], info: Kiosk
   );
 }
 
-/** Pilih cetak: atur B/W, warna, atau tidak dicetak per halaman. */
+/** Pilih cetak (frame "QR Upload" ke-2): atur B/W, warna, atau tidak dicetak per halaman. */
 export function SelectScreen({ info, session, pages, setPages, busy, onBack, onSubmit }: Props) {
   const docs = session.documents;
   const docMap = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs]);
@@ -59,7 +59,6 @@ export function SelectScreen({ info, session, pages, setPages, busy, onBack, onS
   }, [bw, color, info.kiosk.code]);
 
   const update = (fn: (p: PageItem) => PageItem) => setPages(pages.map(fn));
-
   const applyGlobal = (m: GlobalMode) => {
     setGlobalMode(m);
     if (m !== 'per_page') update((p) => (p.mode === 'skip' ? p : { ...p, mode: m, lastMode: m }));
@@ -71,32 +70,32 @@ export function SelectScreen({ info, session, pages, setPages, busy, onBack, onS
     if (globalMode !== 'per_page' && m !== globalMode) setGlobalMode('per_page');
   };
 
-  const docSummary = docs.map((d) => `${d.name} (${d.shortCode}) ${d.pages} hal`).join(' · ');
+  const shown = Math.min(12, pages.length);
+  const docSummary = `${docs.map((d) => `${d.name} (${d.shortCode}) ${d.pages} hal`).join(' · ')}${pages.length > 12 ? ` · tampil ${shown} dari ${pages.length}` : ''}`;
   const bwOk = info.tariff.bw.active;
   const colorOk = info.tariff.color.active;
 
   return (
     <>
-      <div className="absolute left-[70px] top-[160px] flex h-[614px] w-[858px] flex-col">
-        <div className="flex items-end justify-between">
-          <div>
-            <h2 className="text-[32px] font-extrabold tracking-tight">{pages.length} halaman terbaca</h2>
-            <p className="mt-2 max-w-[600px] truncate text-[16px] text-muted" title={docSummary}>
-              {docSummary}
-            </p>
-            <p className="mt-3 text-[16px] text-muted">Ketuk halaman untuk batal/cetak. Ketuk B/W atau Warna di bawah tiap halaman.</p>
-          </div>
-        </div>
+      <div className="absolute left-[70px] top-[156px] flex h-[624px] w-[860px] flex-col">
+        <h2 className="text-[32px] font-bold tracking-tight">{pages.length} halaman terbaca</h2>
+        <p className="mt-2 max-w-[640px] truncate text-[16px] text-[#3c3e48]" title={docSummary}>
+          {docSummary}
+        </p>
+        <p className="mt-2.5 text-[16px] text-sky-600">Ketuk halaman untuk batal/cetak. Ketuk B/W atau Warna di bawah tiap halaman.</p>
         <div className="mt-6 flex gap-3">
-          <KButton variant="outline" className="h-[51px] text-[15px]" onClick={() => update((p) => ({ ...p, mode: p.mode === 'skip' ? p.lastMode : p.mode }))}>
+          <button
+            className="h-[51px] rounded-xl border border-line bg-white px-6 text-[15px] font-semibold active:bg-slate-50"
+            onClick={() => update((p) => ({ ...p, mode: p.mode === 'skip' ? p.lastMode : p.mode }))}
+          >
             Pilih semua
-          </KButton>
-          <KButton variant="outline" className="h-[51px] text-[15px]" onClick={() => update((p) => ({ ...p, mode: 'skip' }))}>
+          </button>
+          <button className="h-[51px] rounded-xl border border-line bg-white px-6 text-[15px] font-semibold active:bg-slate-50" onClick={() => update((p) => ({ ...p, mode: 'skip' }))}>
             Batal pilih semua
-          </KButton>
+          </button>
         </div>
 
-        <div className="scrollbar-thin mt-6 min-h-0 flex-1 overflow-y-auto pr-2">
+        <div className="scrollbar-thin -ml-2 mt-6 min-h-0 flex-1 overflow-y-auto pl-2 pr-1 pt-2">
           <div className="grid grid-cols-6 gap-x-[18px] gap-y-[18px]">
             {pages.map((p, i) => {
               const doc = docMap.get(p.docId);
@@ -116,40 +115,40 @@ export function SelectScreen({ info, session, pages, setPages, busy, onBack, onS
           </div>
         </div>
         {pages.length > 12 && (
-          <p className="mt-3 flex items-center gap-1 text-[14px] text-muted">
+          <p className="mt-3 flex items-center gap-1 text-[14px] text-ink">
             Geser ke bawah untuk halaman lainnya <ChevronDown className="h-4 w-4" />
           </p>
         )}
       </div>
 
       {/* Frame 64: panel ringkasan */}
-      <aside className="absolute left-[947px] top-[160px] flex h-[614px] w-[423px] flex-col rounded-[28px] border border-line bg-white p-[17px] pt-[33px] shadow-[0_30px_60px_-34px_rgba(15,23,42,.35)]">
-        <h3 className="text-[19px] font-bold">Mode cetak</h3>
+      <aside className="absolute left-[947px] top-[160px] flex h-[614px] w-[423px] flex-col rounded-[24px] border border-[#c9ccd6] bg-white p-[17px] pt-[30px]">
+        <h3 className="text-[24px] font-bold">Mode cetak</h3>
         <div className="mt-4 grid grid-cols-3 gap-2">
           <ModeButton active={globalMode === 'bw'} disabled={!bwOk} onClick={() => applyGlobal('bw')} label="Semua B/W" />
           <ModeButton active={globalMode === 'color'} disabled={!colorOk} onClick={() => applyGlobal('color')} label="Semua Warna" />
           <ModeButton active={globalMode === 'per_page'} onClick={() => applyGlobal('per_page')} label="Pilih Per Halaman" />
         </div>
 
-        <div className="mt-4 rounded-2xl bg-slate-50 p-[17px] text-[16px]">
+        <div className="mt-4 rounded-2xl border border-line p-[17px] text-[16px]">
           <Row label="Dicetak" value={`${bw + color} dari ${pages.length} hal`} strong />
           <Row label="Tidak dicetak" value={`${skipped} hal`} />
-          <div className="my-3 border-t border-dashed border-slate-300" />
+          <div className="my-3 border-t border-line" />
           {bw > 0 && <Row label={`Hitam-putih · ${bw} × ${rupiah(info.tariff.bw.price)}`} value={rupiah(bw * info.tariff.bw.price)} />}
-          {color > 0 && <Row label={`Berwarna · ${color} × ${rupiah(info.tariff.color.price)}`} value={rupiah(color * info.tariff.color.price)} />}
-          {quote && quote.discount > 0 && <Row label={`Promo ${quote.promoName ?? ''}`} value={`- ${rupiah(quote.discount)}`} accent />}
+          {color > 0 && <Row label={`Berwarna · ${color} × ${rupiah(info.tariff.color.price)}`} value={rupiah(color * info.tariff.color.price)} accent />}
+          {quote && quote.discount > 0 && <Row label={`Promo ${quote.promoName ?? ''}`} value={`- ${rupiah(quote.discount)}`} />}
           <Row label="Biaya layanan" value={rupiah(bw + color > 0 ? info.tariff.serviceFee : 0)} />
-          <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-3">
+          <div className="mt-3 flex items-center justify-between border-t border-line pt-4">
             <span className="font-semibold">Total</span>
-            <span className="text-[28px] font-extrabold text-brand-700">{rupiah(quote?.total ?? 0)}</span>
+            <span className="text-[28px] font-semibold">{rupiah(quote?.total ?? 0)}</span>
           </div>
         </div>
 
         <div className="mt-auto space-y-3">
           <KButton className="w-full" disabled={bw + color === 0 || busy} onClick={onSubmit}>
-            {busy ? <Spinner /> : <>Lihat Tagihan <ArrowRight className="h-6 w-6" /></>}
+            {busy ? <Spinner /> : <>Lihat Tagihan <ArrowRight className="h-5 w-5" /></>}
           </KButton>
-          <KButton variant="outline" className="w-full" onClick={onBack} disabled={busy}>
+          <KButton variant="outline" className="w-full border-line" onClick={onBack} disabled={busy}>
             Kembali
           </KButton>
         </div>
@@ -160,9 +159,9 @@ export function SelectScreen({ info, session, pages, setPages, busy, onBack, onS
 
 function Row({ label, value, strong, accent }: { label: string; value: string; strong?: boolean; accent?: boolean }) {
   return (
-    <div className={`flex justify-between py-1 ${strong ? 'font-semibold' : ''} ${accent ? 'text-emerald-700' : ''}`}>
-      <span className={strong || accent ? '' : 'text-muted'}>{label}</span>
-      <span className="font-semibold">{value}</span>
+    <div className={`flex justify-between py-1 ${accent ? 'text-magenta' : 'text-[#3c3e48]'}`}>
+      <span>{label}</span>
+      <span className={strong ? 'font-semibold text-ink' : accent ? '' : 'text-ink'}>{value}</span>
     </div>
   );
 }
@@ -172,8 +171,8 @@ function ModeButton({ active, label, onClick, disabled }: { active: boolean; lab
     <button
       onClick={onClick}
       disabled={disabled}
-      className={`flex h-[84px] items-center justify-center rounded-2xl px-3 text-center text-[15px] font-bold leading-tight transition active:scale-95 disabled:opacity-40 ${
-        active ? 'bg-brand-600 text-white shadow-[0_10px_20px_-10px_rgba(31,87,230,.8)]' : 'border-2 border-line bg-white text-ink'
+      className={`flex h-[84px] items-center justify-center rounded-xl border px-4 text-center text-[15px] font-semibold leading-tight transition active:scale-95 disabled:opacity-40 ${
+        active ? 'border-sky-500 bg-sky-50' : 'border-[#c9ccd6] bg-white'
       }`}
     >
       {label}
@@ -198,43 +197,48 @@ function PageCard({
   onMode: (m: 'bw' | 'color') => void;
 }) {
   const skip = item.mode === 'skip';
+  const border = skip ? 'border-dashed border-[#c9ccd6]' : item.mode === 'color' ? 'border-magenta' : 'border-sky-600';
   return (
-    <div
-      className={`relative flex h-[162px] w-[128px] flex-col overflow-hidden rounded-2xl border-2 bg-white transition ${
-        skip ? 'border-dashed border-slate-300' : item.mode === 'color' ? 'border-magenta/60' : 'border-ink/70'
-      }`}
-    >
-      <button onClick={onToggle} className="relative h-[116px] w-full overflow-hidden bg-slate-100 p-1.5" aria-label={`Halaman ${item.page}`}>
-        <div className={`h-full w-full overflow-hidden rounded-lg ${skip ? 'opacity-30' : ''}`}>
+    <div className={`relative flex h-[162px] w-[128px] flex-col rounded-xl border bg-white ${border}`}>
+      {/* Lingkaran status di sudut kiri atas */}
+      <span
+        className={`absolute -left-2 -top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full ${
+          skip ? 'border border-dashed border-[#c9ccd6] bg-white' : 'bg-[#34c759] text-white'
+        }`}
+      >
+        {!skip && <Check className="h-4 w-4" strokeWidth={3} />}
+      </span>
+      <button onClick={onToggle} className="relative mx-2 mt-2 h-[84px] overflow-hidden rounded-md bg-white" aria-label={`Halaman ${item.page}`}>
+        <div className={`h-full w-full ${skip ? 'opacity-30' : ''}`}>
           <PageThumb doc={doc} page={item.page} grayscale={item.mode === 'bw'} />
         </div>
-        <span className="absolute left-2 top-2 rounded-md bg-ink/80 px-1.5 py-0.5 text-[11px] font-bold text-white">
-          {doc.shortCode}-{item.page}
-        </span>
-        <span
-          className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full ${skip ? 'bg-slate-400 text-white' : 'bg-brand-600 text-white'}`}
-        >
-          {skip ? <Ban className="h-3.5 w-3.5" /> : <Check className="h-4 w-4" strokeWidth={3} />}
-        </span>
-        {skip && <span className="absolute inset-x-0 bottom-2 text-center text-[12px] font-bold text-slate-500">Tidak dicetak</span>}
       </button>
-      <div className="flex flex-1 gap-1 p-1.5">
-        <button
-          disabled={!bwOk}
-          onClick={() => onMode('bw')}
-          className={`flex-1 rounded-lg text-[13px] font-bold disabled:opacity-30 ${item.mode === 'bw' ? 'bg-ink text-white' : 'bg-slate-100 text-muted'}`}
-        >
-          B/W
-        </button>
-        <button
-          disabled={!colorOk}
-          onClick={() => onMode('color')}
-          className={`flex-1 rounded-lg text-[13px] font-bold disabled:opacity-30 ${
-            item.mode === 'color' ? 'bg-[linear-gradient(120deg,var(--color-cyan),var(--color-magenta))] text-white' : 'bg-slate-100 text-muted'
-          }`}
-        >
-          Warna
-        </button>
+      <button onClick={onToggle} className={`mt-1 text-center text-[14px] font-semibold ${skip ? 'text-[#b3b5bd]' : 'text-ink'}`}>
+        {doc.shortCode} · hal {item.page}
+      </button>
+      <div className="mx-2 mb-2 mt-auto">
+        {skip ? (
+          <button onClick={onToggle} className="h-[34px] w-full rounded-md border border-line text-[12px] text-[#b3b5bd]">
+            Tidak di cetak
+          </button>
+        ) : (
+          <div className="flex h-[34px] overflow-hidden rounded-md border border-line text-[13px]">
+            <button
+              disabled={!bwOk}
+              onClick={() => onMode('bw')}
+              className={`flex-1 disabled:opacity-30 ${item.mode === 'bw' ? 'bg-ink font-semibold text-white' : 'bg-white text-ink'}`}
+            >
+              B/W
+            </button>
+            <button
+              disabled={!colorOk}
+              onClick={() => onMode('color')}
+              className={`flex-1 disabled:opacity-30 ${item.mode === 'color' ? 'bg-magenta font-semibold text-white' : 'bg-white text-ink'}`}
+            >
+              Warna
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

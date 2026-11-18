@@ -13,7 +13,8 @@
     "start": "npm run start -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
     "db:migrate": "npm run db:migrate -w server",
-    "db:seed": "npm run db:seed -w server"
+    "db:seed": "npm run db:seed -w server",
+    "admin:reset-password": "npm run admin:reset-password -w server --"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

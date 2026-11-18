@@ -91,17 +91,17 @@ export default function SettingsPage() {
         <Table head={['Nama', 'Email', 'Role', 'Kiosk', 'Login terakhir', 'Status', '']}>
           {users.map((u) => (
             <tr key={u.id}>
-              <td className="px-4 py-3 font-semibold">
+              <td className="font-semibold">
                 {u.name} {u.id === me?.id && <span className="text-xs text-muted">(Anda)</span>}
               </td>
-              <td className="px-4 py-3">{u.email}</td>
-              <td className="px-4 py-3">{u.role === 'super_admin' ? 'Super admin' : 'Operator'}</td>
-              <td className="px-4 py-3">{scopeLabel(u.kioskScope)}</td>
-              <td className="whitespace-nowrap px-4 py-3">{u.lastLogin ? `${relativeDay(u.lastLogin)} ${time(u.lastLogin)}` : '-'}</td>
-              <td className="px-4 py-3">
+              <td>{u.email}</td>
+              <td>{u.role === 'super_admin' ? 'Super admin' : 'Operator'}</td>
+              <td>{scopeLabel(u.kioskScope)}</td>
+              <td>{u.lastLogin ? `${relativeDay(u.lastLogin)} ${time(u.lastLogin)}` : '-'}</td>
+              <td>
                 <Badge tone={u.active ? 'green' : 'slate'}>{u.active ? 'Aktif' : 'Nonaktif'}</Badge>
               </td>
-              <td className="px-4 py-3">
+              <td>
                 <Button
                   variant="subtle"
                   size="sm"
@@ -168,7 +168,7 @@ export default function SettingsPage() {
         <Card className="p-6">
           <div className="flex items-center justify-between">
             <h2 className="font-bold">Kiosk &amp; printer</h2>
-            <Button variant="subtle" size="sm" onClick={() => setKioskEdit({ code: '', letter: '', name: '', location: '', theme: 'dark', paperCapacity: 500, active: true })}>
+            <Button variant="subtle" size="sm" onClick={() => setKioskEdit({ code: '', letter: '', name: '', location: '', theme: 'light', paperCapacity: 500, active: true })}>
               <Plus className="h-4 w-4" /> Kiosk
             </Button>
           </div>
@@ -179,7 +179,7 @@ export default function SettingsPage() {
                   <div>
                     <p className="font-bold">{k.name}</p>
                     <p className="text-xs text-muted">
-                      {k.code} · Layar awal {k.theme === 'dark' ? 'hitam' : 'putih'} · {k.paired ? 'perangkat terpasang' : <span className="font-semibold text-amber-600">belum dipasangkan</span>}
+                      {k.code} · {k.paired ? 'perangkat terpasang' : <span className="font-semibold text-amber-600">belum dipasangkan</span>}
                     </p>
                   </div>
                   <PrinterStatus k={k} />
@@ -229,11 +229,11 @@ export default function SettingsPage() {
         <Table head={['Waktu', 'Admin', 'Aksi', 'Target', 'IP']} empty={auditLog.length === 0}>
           {auditLog.map((a) => (
             <tr key={a.id}>
-              <td className="px-4 py-3">{`${relativeDay(a.createdAt)} ${time(a.createdAt)}`}</td>
-              <td className="px-4 py-3">{a.email ?? '-'}</td>
-              <td className="px-4 py-3 font-mono text-xs">{a.action}</td>
-              <td className="px-4 py-3">{a.target ?? '-'}</td>
-              <td className="px-4 py-3 text-muted">{a.ip ?? '-'}</td>
+              <td>{`${relativeDay(a.createdAt)} ${time(a.createdAt)}`}</td>
+              <td>{a.email ?? '-'}</td>
+              <td className="font-mono text-xs">{a.action}</td>
+              <td>{a.target ?? '-'}</td>
+              <td className="text-muted">{a.ip ?? '-'}</td>
             </tr>
           ))}
         </Table>
@@ -290,7 +290,7 @@ function KioskModal({ kiosk, onClose, onSaved }: { kiosk: Partial<Kiosk> | null;
   if (!kiosk) return null;
   const save = async () => {
     try {
-      const body = { code: f.code, letter: f.letter, name: f.name, location: f.location ?? '', theme: f.theme, paperCapacity: Number(f.paperCapacity) || 500, active: f.active ?? true };
+      const body = { code: f.code, letter: f.letter, name: f.name, location: f.location ?? '', theme: 'light', paperCapacity: Number(f.paperCapacity) || 500, active: f.active ?? true };
       if (f.id) await api.put(`/admin/kiosks/${f.id}`, body);
       else await api.post('/admin/kiosks', body);
       toast('Kiosk disimpan');
@@ -315,13 +315,7 @@ function KioskModal({ kiosk, onClose, onSaved }: { kiosk: Partial<Kiosk> | null;
         <Field label="Lokasi / printer" hint='Untuk PRINTER_MODE=cups isi "cups:NamaPrinter"' className="col-span-2">
           <Input value={f.location ?? ''} onChange={(e) => setF({ ...f, location: e.target.value })} />
         </Field>
-        <Field label="Layar awal">
-          <Select value={f.theme} onChange={(e) => setF({ ...f, theme: e.target.value as Kiosk['theme'] })}>
-            <option value="dark">Hitam</option>
-            <option value="light">Putih</option>
-          </Select>
-        </Field>
-        <Field label="Kapasitas kertas (lembar)">
+        <Field label="Kapasitas kertas (lembar)" className="col-span-2">
           <Input type="number" min={1} value={f.paperCapacity ?? 500} onChange={(e) => setF({ ...f, paperCapacity: Number(e.target.value) })} />
         </Field>
         <div className="col-span-2">

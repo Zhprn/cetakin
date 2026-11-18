@@ -10,9 +10,9 @@ import { KButton } from './ui';
 export function PairScreen({ code, hadKey, onPair }: { code: string; hadKey: boolean; onPair: (key: string) => void }) {
   const [key, setKey] = useState('');
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center bg-white px-20 text-center">
-      <Logo className="text-[46px]" />
-      <div className="mt-10 flex h-20 w-20 items-center justify-center rounded-full bg-brand-50 text-brand-600">
+    <div className="flex h-full w-full flex-col items-center justify-center bg-paper px-20 text-center">
+      <Logo className="h-[72px]" />
+      <div className="mt-10 flex h-20 w-20 items-center justify-center rounded-full bg-sky-50 text-sky-600">
         <ShieldCheck className="h-10 w-10" />
       </div>
       <h1 className="mt-6 text-[36px] font-extrabold tracking-tight">{hadKey ? 'Kunci perangkat tidak valid' : 'Perangkat belum dipasangkan'}</h1>
@@ -33,7 +33,7 @@ export function PairScreen({ code, hadKey, onPair }: { code: string; hadKey: boo
           placeholder="ck_…"
           autoComplete="off"
           spellCheck={false}
-          className="h-14 flex-1 rounded-2xl border-2 border-line px-5 font-mono text-[17px] outline-none focus:border-brand-500"
+          className="h-14 flex-1 rounded-[14px] border border-line bg-white px-5 font-mono text-[17px] outline-none focus:border-magenta"
         />
         <KButton type="submit" className="w-[200px]" disabled={!key.trim()}>
           Pasangkan

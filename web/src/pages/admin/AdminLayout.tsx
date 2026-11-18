@@ -33,49 +33,59 @@ export default function AdminLayout() {
   return (
     <div className="flex min-h-full bg-canvas">
       {/* Frame 154: sidebar 263px */}
-      <aside className="sticky top-0 flex h-dvh w-[263px] shrink-0 flex-col border-r border-line bg-white pl-[44px] pr-5 pt-8">
-        <Logo className="text-[34px]" />
-        <nav className="mt-10 flex-1">
-          <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Main</p>
-          <ul className="space-y-1">
+      <div className="w-[263px] shrink-0 bg-night">
+      <aside className="sticky top-0 flex h-dvh flex-col pl-[44px] pr-5 pt-8">
+        <div className="border-b border-night-line pb-3">
+          <Logo tone="light" className="h-[48px]" />
+        </div>
+        <nav className="mt-4 flex-1">
+          <p className="mb-3 text-[14px] text-[#9b9da7]">Main</p>
+          <ul className="space-y-2">
             {NAV.filter((n) => !n.superAdmin || user?.role === 'super_admin').map(({ to, label, icon: Icon, end }) => (
               <li key={to}>
                 <NavLink
                   to={to}
                   end={end}
                   className={({ isActive }) =>
-                    `flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${
-                      isActive ? 'bg-brand-600 text-white shadow-[0_8px_18px_-10px_rgba(31,87,230,.9)]' : 'text-muted hover:bg-slate-50 hover:text-ink'
+                    `group flex h-11 items-center gap-3 whitespace-nowrap rounded-lg px-3 text-[16px] transition ${
+                      isActive ? 'bg-white text-ink' : 'text-white hover:bg-white/10'
                     }`
                   }
                 >
-                  <Icon className="h-5 w-5" /> {label}
+                  {({ isActive }) => (
+                    <>
+                      <Icon className={`h-5 w-5 shrink-0 ${isActive ? 'text-magenta' : ''}`} /> {label}
+                    </>
+                  )}
                 </NavLink>
               </li>
             ))}
           </ul>
         </nav>
         {/* Frame 111 */}
-        <div className="mb-8 flex items-center gap-3 rounded-2xl bg-slate-50 p-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">{initials}</span>
+        <div className="mb-8 flex items-center gap-3 rounded-xl bg-night-card p-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[conic-gradient(var(--color-cyan),var(--color-magenta),var(--color-yellow),var(--color-cyan))] p-[2px]">
+            <span className="flex h-full w-full items-center justify-center rounded-full bg-night text-sm font-bold text-white">{initials}</span>
+          </span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold">{user?.name}</p>
+            <p className="truncate text-[15px] font-semibold text-white">{user?.name}</p>
             <button
               onClick={() => void logout().then(() => navigate('/admin/login'))}
-              className="flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline"
+              className="flex items-center gap-1 text-[12px] text-[#9b9da7] hover:text-white"
             >
               <LogOut className="h-3 w-3" /> Keluar
             </button>
           </div>
         </div>
       </aside>
+      </div>
 
       <div className="min-w-0 flex-1">
         {/* Frame 227: topbar 84px */}
-        <header className="sticky top-0 z-30 flex h-[84px] items-center justify-between border-b border-line bg-white/90 px-8 backdrop-blur">
+        <header className="sticky top-0 z-30 flex h-[84px] items-center justify-between bg-night px-8">
           <GlobalSearch />
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-semibold text-muted">{longDate()}</span>
+          <div className="flex items-center gap-4">
+            <span className="text-[16px] text-white">{longDate()}</span>
             <Notifications />
           </div>
         </header>
@@ -112,14 +122,14 @@ function GlobalSearch() {
 
   return (
     <div ref={box} className="relative w-[415px]">
-      <div className="flex h-11 items-center gap-3 rounded-xl border border-line bg-slate-50 px-4 focus-within:border-brand-400 focus-within:bg-white">
-        <Search className="h-5 w-5 text-slate-400" />
+      <div className="flex h-11 items-center gap-3 rounded-full border border-[#8c8e98] px-4 text-white focus-within:border-white">
+        <Search className="h-5 w-5 text-[#9b9da7]" />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && q && go(`/admin/transaksi?q=${encodeURIComponent(q)}`)}
           placeholder="Cari no HP, order, atau pelanggan..."
-          className="flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
+          className="flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-[#9b9da7]"
         />
       </div>
       {res && (
@@ -165,7 +175,7 @@ function Notifications() {
 
   return (
     <div className="relative">
-      <button onClick={toggle} className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white hover:bg-slate-50" aria-label="Notifikasi">
+      <button onClick={toggle} className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-night-card text-white hover:bg-[#3a3b47]" aria-label="Notifikasi">
         <Bell className="h-5 w-5" />
         {data.unread > 0 && (
           <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white">{data.unread}</span>

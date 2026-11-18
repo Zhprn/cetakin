@@ -1,4 +1,4 @@
-import { Download, FileDown, Search } from 'lucide-react';
+import { BarChart3, CreditCard, FileClock, FileX2, Search, Share, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, Card, Field, Input, Pagination, SectionTitle, Select, StatCard, StatusBadge, Table, useToast } from '../../components/ui';
@@ -77,22 +77,22 @@ export default function TransactionsPage() {
         sub="Semua transaksi dari seluruh kiosk"
         actions={
           <>
-            <Button variant="outline" onClick={() => exp('xlsx')}>
-              <Download className="h-4 w-4" /> Export Excel
+            <Button onClick={() => exp('xlsx')}>
+              <Share className="h-4 w-4" /> Export Excel
             </Button>
-            <Button onClick={() => exp('pdf')}>
-              <FileDown className="h-4 w-4" /> Export Pdf
+            <Button variant="outline" onClick={() => exp('pdf')}>
+              Export Pdf
             </Button>
           </>
         }
       />
 
       <div className="grid grid-cols-5 gap-4">
-        <StatCard label="Total transaksi" value={st ? num(st.total) : '…'} />
-        <StatCard label="Lunas" value={st ? num(st.paid) : '…'} />
-        <StatCard label="Menunggu bayar" value={st ? num(st.pending) : '…'} />
-        <StatCard label="Gagal cetak" value={st ? num(st.failed) : '…'} />
-        <StatCard label="Total nominal" value={st ? rupiah(st.amount) : '…'} />
+        <StatCard icon={<BarChart3 className="h-5 w-5" />} label="Total transaksi" value={st ? num(st.total) : '…'} />
+        <StatCard icon={<CreditCard className="h-5 w-5" />} label="Lunas" value={st ? num(st.paid) : '…'} />
+        <StatCard icon={<FileClock className="h-5 w-5" />} label="Menunggu bayar" value={st ? num(st.pending) : '…'} />
+        <StatCard icon={<FileX2 className="h-5 w-5" />} label="Gagal cetak" value={st ? num(st.failed) : '…'} />
+        <StatCard icon={<Wallet className="h-5 w-5" />} label="Total nominal" value={st ? rupiah(st.amount) : '…'} />
       </div>
 
       <Card>
@@ -151,26 +151,26 @@ export default function TransactionsPage() {
             </Select>
           </Field>
         </div>
+      </Card>
 
+      <div>
         <Table head={['Order', 'Waktu', 'No HP', 'Kiosk', 'File', 'Halaman', 'Jenis', 'Total', 'Metode', 'Status', '']} empty={data?.items.length === 0}>
           {data?.items.map((o) => (
             <tr key={o.id} className="hover:bg-slate-50">
-              <td className="px-4 py-3 font-semibold">#{o.id}</td>
-              <td className="whitespace-nowrap px-4 py-3">{dateTime(o.createdAt)}</td>
-              <td className="whitespace-nowrap px-4 py-3">{o.phone}</td>
-              <td className="px-4 py-3">{o.kiosk?.letter}</td>
-              <td className="max-w-[180px] truncate px-4 py-3" title={o.fileNames}>
-                {o.fileNames}
-              </td>
-              <td className="px-4 py-3">{o.totalPages}</td>
-              <td className="px-4 py-3">{o.printType}</td>
-              <td className="whitespace-nowrap px-4 py-3 font-semibold">{rupiah(o.total)}</td>
-              <td className="whitespace-nowrap px-4 py-3">{o.paymentChannel ? `QRIS · ${o.paymentChannel}` : o.status === 'pending_payment' ? 'QRIS' : '-'}</td>
-              <td className="px-4 py-3">
+              <td className="font-semibold">#{o.id}</td>
+              <td>{dateTime(o.createdAt)}</td>
+              <td>{o.phone}</td>
+              <td>{o.kiosk?.letter}</td>
+              <td title={o.fileNames}>{o.fileNames ? o.fileNames.split(', ').length : 0}</td>
+              <td>{o.totalPages}</td>
+              <td>{o.printType}</td>
+              <td className="font-semibold">{rupiah(o.total)}</td>
+              <td title={o.paymentChannel ?? undefined}>{o.paidAt ? (o.paymentMethod ?? 'QRIS') : '-'}</td>
+              <td>
                 <StatusBadge status={o.status} label={o.statusLabel} />
               </td>
-              <td className="px-4 py-3">
-                <Button variant="subtle" size="sm" onClick={() => openDetail(o.id)}>
+              <td>
+                <Button variant="outline" size="sm" className="h-7 rounded-md border-[#9b9da7] px-4 text-[13px] hover:border-magenta hover:bg-magenta hover:text-white" onClick={() => openDetail(o.id)}>
                   Detail
                 </Button>
               </td>
@@ -178,7 +178,7 @@ export default function TransactionsPage() {
           ))}
         </Table>
         {data && <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
-      </Card>
+      </div>
 
       <TransactionDetailModal orderId={detail} onClose={() => openDetail(null)} onChanged={load} />
     </div>

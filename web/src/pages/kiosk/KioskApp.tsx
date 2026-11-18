@@ -283,7 +283,7 @@ export default function KioskApp() {
 
   if (step === 'welcome') {
     return (
-      <KioskStage dark={info.kiosk.theme === 'dark'}>
+      <KioskStage>
         <WelcomeScreen info={info} onStart={() => setStep('phone')} />
       </KioskStage>
     );
@@ -291,7 +291,7 @@ export default function KioskApp() {
 
   return (
     <KioskStage>
-      <div className="h-full w-full bg-white text-ink">
+      <div className="h-full w-full bg-paper text-ink">
         <KioskHeader step={STEP_INDEX[step]} />
         {step === 'phone' && <PhoneScreen busy={busy} error={error} onCancel={() => reset(false)} onSubmit={startSession} />}
         {step === 'upload' && session && <UploadScreen session={session} onCancel={() => reset()} onExtend={extend} />}

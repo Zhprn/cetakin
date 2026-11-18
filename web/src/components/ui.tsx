@@ -44,50 +44,56 @@ export function SectionTitle({ title, sub, actions }: { title: string; sub?: str
 }
 
 export function StatCard({ label, value, hint, hintTone = 'muted', icon }: { label: string; value: ReactNode; hint?: ReactNode; hintTone?: 'up' | 'down' | 'muted'; icon?: ReactNode }) {
-  const tone = hintTone === 'up' ? 'text-emerald-600' : hintTone === 'down' ? 'text-red-600' : 'text-muted';
+  const tone = hintTone === 'up' ? 'text-emerald-700' : hintTone === 'down' ? 'text-red-600' : 'text-muted';
   return (
-    <Card className="px-6 py-5">
-      <div className="flex items-start justify-between">
-        <p className="text-[13px] font-medium text-muted">{label}</p>
-        {icon && <span className="text-brand-500">{icon}</span>}
+    <Card className={`flex items-center gap-4 ${icon ? 'px-4 py-6' : 'px-6 py-5'}`}>
+      {icon && <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#ebe8f7] text-sky-600">{icon}</span>}
+      <div className="min-w-0">
+        <p className="text-[14px] text-ink">{label}</p>
+        <p className="mt-1 text-[20px] font-bold tracking-tight">{value}</p>
+        {hint && (
+          <p className={`mt-1 flex items-center gap-1.5 text-[13px] ${tone}`}>
+            {hintTone !== 'muted' && <span className="text-[10px]">{hintTone === 'up' ? '▲' : '▼'}</span>}
+            {hint}
+          </p>
+        )}
       </div>
-      <p className="mt-2 text-[24px] font-extrabold tracking-tight">{value}</p>
-      {hint && <p className={`mt-1 text-xs font-medium ${tone}`}>{hint}</p>}
     </Card>
   );
 }
 
 // ------------------------------------------------------------------ Badge
-const STATUS_TONE: Record<OrderStatus, string> = {
-  printed: 'bg-emerald-50 text-emerald-700',
-  printing: 'bg-brand-50 text-brand-700',
-  paid: 'bg-brand-50 text-brand-700',
-  pending_payment: 'bg-amber-50 text-amber-700',
-  print_paused: 'bg-orange-50 text-orange-700',
-  print_failed: 'bg-red-50 text-red-700',
-  expired: 'bg-slate-100 text-slate-500',
-  cancelled: 'bg-slate-100 text-slate-500',
+// Badge bergaris tipis (sesuai desain: "Lunas · tercetak", "Menunggu bayar", "Nonaktif")
+const BADGE_TONE = {
+  slate: 'border-slate-300 bg-slate-50 text-slate-500',
+  green: 'border-emerald-300 bg-emerald-50 text-emerald-700',
+  amber: 'border-sun-400 bg-sun-50 text-sun-700',
+  red: 'border-brand-300 bg-brand-50 text-magenta',
+  blue: 'border-sky-300 bg-sky-50 text-sky-700',
+  violet: 'border-teal-300 bg-teal-50 text-teal-700',
+} as const;
+const STATUS_TONE: Record<OrderStatus, keyof typeof BADGE_TONE> = {
+  printed: 'green',
+  printing: 'blue',
+  paid: 'blue',
+  pending_payment: 'amber',
+  print_paused: 'amber',
+  print_failed: 'red',
+  expired: 'slate',
+  cancelled: 'slate',
 };
-export function StatusBadge({ status, label }: { status: OrderStatus; label: string }) {
-  return <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_TONE[status]}`}>{label}</span>;
+export function Badge({ tone = 'slate', children }: { tone?: keyof typeof BADGE_TONE; children: ReactNode }) {
+  return <span className={`inline-flex whitespace-nowrap rounded-[3px] border px-1 py-px text-[12px] ${BADGE_TONE[tone]}`}>{children}</span>;
 }
-export function Badge({ tone = 'slate', children }: { tone?: 'slate' | 'green' | 'amber' | 'red' | 'blue' | 'violet'; children: ReactNode }) {
-  const t = {
-    slate: 'bg-slate-100 text-slate-600',
-    green: 'bg-emerald-50 text-emerald-700',
-    amber: 'bg-amber-50 text-amber-700',
-    red: 'bg-red-50 text-red-700',
-    blue: 'bg-brand-50 text-brand-700',
-    violet: 'bg-violet-50 text-violet-700',
-  }[tone];
-  return <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${t}`}>{children}</span>;
+export function StatusBadge({ status, label }: { status: OrderStatus; label: string }) {
+  return <Badge tone={STATUS_TONE[status]}>{label}</Badge>;
 }
 
 // ------------------------------------------------------------------ Form
 export function Field({ label, children, hint, className = '' }: { label: string; children: ReactNode; hint?: ReactNode; className?: string }) {
   return (
     <label className={`block ${className}`}>
-      <span className="mb-1.5 block text-[13px] font-semibold text-muted">{label}</span>
+      <span className="mb-2 block text-[14px] text-ink">{label}</span>
       {children}
       {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
     </label>
@@ -96,7 +102,7 @@ export function Field({ label, children, hint, className = '' }: { label: string
 export function Input({ className = '', ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
-      className={`h-10 w-full rounded-xl border border-line bg-white px-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-100 disabled:bg-slate-50 ${className}`}
+      className={`h-10 w-full rounded-lg border border-[#dce6f1] bg-[#eef5fc] px-3 text-sm outline-none transition placeholder:text-[#a4a6b0] focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100 disabled:opacity-60 ${className}`}
       {...rest}
     />
   );
@@ -104,7 +110,7 @@ export function Input({ className = '', ...rest }: InputHTMLAttributes<HTMLInput
 export function Select({ className = '', children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
-      className={`h-10 w-full rounded-xl border border-line bg-white px-3 text-sm outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100 ${className}`}
+      className={`h-10 w-full rounded-lg border border-[#dce6f1] bg-[#eef5fc] px-3 text-sm outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100 ${className}`}
       {...rest}
     >
       {children}
@@ -114,7 +120,7 @@ export function Select({ className = '', children, ...rest }: SelectHTMLAttribut
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
     <button type="button" onClick={() => onChange(!checked)} className="inline-flex items-center gap-2 text-sm font-semibold" role="switch" aria-checked={checked}>
-      <span className={`relative h-6 w-11 rounded-full transition ${checked ? 'bg-brand-600' : 'bg-slate-300'}`}>
+      <span className={`relative h-6 w-11 rounded-full transition ${checked ? 'bg-sky-600' : 'bg-slate-300'}`}>
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${checked ? 'left-[22px]' : 'left-0.5'}`} />
       </span>
       {label}
@@ -130,7 +136,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
-          className={`h-8 rounded-lg px-4 text-[13px] font-semibold transition ${value === o.value ? 'bg-brand-600 text-white' : 'text-muted hover:text-ink'}`}
+          className={`h-8 rounded-lg px-4 text-[13px] font-semibold transition ${value === o.value ? 'bg-sky-600 text-white' : 'text-[#5b5e6a] hover:text-ink'}`}
         >
           {o.label}
         </button>
@@ -143,11 +149,11 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
 export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: boolean }) {
   return (
     <div className="scrollbar-thin overflow-x-auto">
-      <table className="w-full min-w-[760px] text-left text-sm [&_td]:whitespace-nowrap">
+      <table className="w-full min-w-[760px] text-left text-[15px] [&_td]:whitespace-nowrap [&_td]:px-3 [&_td]:py-4">
         <thead>
-          <tr className="border-b border-line text-[12px] font-semibold uppercase tracking-wide text-muted">
+          <tr className="bg-blush text-[15px] text-ink">
             {head.map((h, i) => (
-              <th key={i} className="whitespace-nowrap px-4 py-3">
+              <th key={i} className="whitespace-nowrap px-3 py-3 font-medium first:rounded-tl-lg last:rounded-tr-lg">
                 {h}
               </th>
             ))}
@@ -173,7 +179,7 @@ export function Pagination({ page, pageSize, total, onPage }: { page: number; pa
   const to = Math.min(total, page * pageSize);
   const last = Math.max(1, Math.ceil(total / pageSize));
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm text-muted">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-0 py-4 text-[15px] text-[#5b5e6a]">
       <span>
         Menampilkan {from.toLocaleString('id-ID')}–{to.toLocaleString('id-ID')} dari {total.toLocaleString('id-ID')}
       </span>
@@ -199,9 +205,9 @@ export function Modal({ open, onClose, title, sub, children, width = 586 }: { op
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#13141c]/50 p-4" onMouseDown={onClose}>
       <div
-        className="scrollbar-thin max-h-[92vh] w-full overflow-y-auto rounded-3xl bg-white p-7 shadow-2xl"
+        className="scrollbar-thin max-h-[92vh] w-full overflow-y-auto rounded-2xl bg-[#f3f8fd] p-6 shadow-2xl"
         style={{ maxWidth: width }}
         onMouseDown={(e) => e.stopPropagation()}
         role="dialog"

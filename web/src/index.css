@@ -1,32 +1,53 @@
 @import 'tailwindcss';
 
+/* Token desain dari Figma "Cetakin — Printing Kiosk" & logo PT Cetakin Gralana Prima */
 @theme {
-  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
 
-  --color-brand-50: #eef4ff;
-  --color-brand-100: #dce7ff;
-  --color-brand-200: #bfd3ff;
-  --color-brand-300: #93b4ff;
-  --color-brand-400: #5f8bff;
-  --color-brand-500: #2f6bff;
-  --color-brand-600: #1f57e6;
-  --color-brand-700: #1946c2;
-  --color-brand-800: #193d9b;
-  --color-brand-900: #142f73;
+  /* Primer: magenta logo (#D32F7D) — tombol utama, menu aktif, aksen "Warna" */
+  --color-brand-50: #fcf0f6;
+  --color-brand-100: #f9dfeb;
+  --color-brand-200: #f2bed7;
+  --color-brand-300: #e891ba;
+  --color-brand-400: #de5f9b;
+  --color-brand-500: #d83e88;
+  --color-brand-600: #d32f7d;
+  --color-brand-700: #b0236a;
+  --color-brand-800: #8c1d55;
+  --color-brand-900: #5e133a;
 
-  --color-ink: #0f172a; /* teks utama */
-  --color-muted: #64748b; /* teks sekunder */
-  --color-line: #e5e9f2; /* garis & border */
-  --color-canvas: #f6f8fc; /* latar dashboard */
+  /* Aksen biru logo (#4AA1DB) — segmented aktif, mode terpilih, B/W terpilih */
+  --color-sky-50: #eef6fc;
+  --color-sky-100: #dcedf9;
+  --color-sky-200: #b8daf2;
+  --color-sky-300: #8ac2e9;
+  --color-sky-400: #4aa1db;
+  --color-sky-500: #2f8acb;
+  --color-sky-600: #1f73b7;
+  --color-sky-700: #1a5d94;
 
-  --color-night: #0b1220; /* Layar Awal Hitam */
-  --color-night-card: #131c2e;
-  --color-night-line: #24304a;
+  /* Aksen kuning logo (#F6C547) — chip "Self Printing", timer QR, langkah aktif */
+  --color-sun-50: #fdf6e3;
+  --color-sun-100: #fbedc7;
+  --color-sun-400: #f6c547;
+  --color-sun-600: #d4a017;
+  --color-sun-700: #b7860c;
 
-  /* Aksen CMY — strip khas printer di bawah header kiosk */
-  --color-cyan: #00b4e6;
-  --color-magenta: #e6007e;
-  --color-yellow: #ffd400;
+  --color-ink: #13141c; /* teks utama */
+  --color-muted: #6b6e7a; /* teks sekunder */
+  --color-line: #e3e6ee; /* garis & border */
+  --color-canvas: #f1f7fd; /* latar konten dashboard */
+  --color-paper: #f4f7fd; /* latar konten kiosk */
+  --color-blush: #f0e3ee; /* header tabel */
+
+  --color-night: #13141c; /* header kiosk & sidebar admin */
+  --color-night-card: #2a2b36;
+  --color-night-line: #2e303c;
+
+  /* CMY dari logo */
+  --color-cyan: #4aa1db;
+  --color-magenta: #d32f7d;
+  --color-yellow: #f6c547;
 }
 
 html,
@@ -53,6 +74,11 @@ button {
   border-radius: 999px;
 }
 
+/* Gradasi CMY khas desain (progress bar, garis upload) */
+.bg-cmy {
+  background-image: linear-gradient(90deg, var(--color-cyan), var(--color-magenta), var(--color-yellow));
+}
+
 @keyframes pulse-ring {
   0% {
     transform: scale(0.9);
@@ -65,4 +91,20 @@ button {
 }
 .pulse-ring {
   animation: pulse-ring 1.6s ease-out infinite;
+}
+
+@keyframes dot-bounce {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.6;
+  }
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+.dot-bounce {
+  animation: dot-bounce 1.2s ease-in-out infinite;
 }

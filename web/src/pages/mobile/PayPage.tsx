@@ -43,7 +43,7 @@ export default function PayPage() {
   if (error || !order) {
     return (
       <MobileShell>
-        <Logo className="text-[30px]" />
+        <Logo className="h-[47px]" />
         <div className="mt-16 flex flex-col items-center text-center">
           {error ? <AlertCircle className="h-12 w-12 text-amber-500" /> : null}
           <p className="mt-3 text-sm text-muted">{error ?? 'Memuat tagihan…'}</p>
@@ -55,7 +55,7 @@ export default function PayPage() {
     if (['expired', 'cancelled'].includes(order.status)) {
       return (
         <MobileShell>
-          <Logo className="text-[30px]" />
+          <Logo className="h-[47px]" />
           <p className="mt-16 text-center text-sm text-muted">Tagihan #{order.id} {order.statusLabel.toLowerCase()}.</p>
         </MobileShell>
       );
@@ -72,10 +72,10 @@ export default function PayPage() {
       }
     >
       <div className="flex items-center justify-between">
-        <Logo className="text-[26px]" />
-        <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">SIMULASI QRIS</span>
+        <Logo className="h-[40px]" />
+        <span className="rounded-full bg-sun-50 px-2.5 py-1 text-[11px] font-bold text-sun-700">SIMULASI QRIS</span>
       </div>
-      <div className="mt-8 rounded-2xl bg-slate-50 p-5 text-center">
+      <div className="mt-8 rounded-2xl border border-[#c9ccd6] bg-white p-5 text-center">
         <p className="text-sm text-muted">Bayar ke</p>
         <p className="font-bold">Cetakin · {order.kiosk?.name}</p>
         <p className="mt-3 text-[34px] font-extrabold">{rupiah(order.total)}</p>
@@ -89,7 +89,7 @@ export default function PayPage() {
           <button
             key={c}
             onClick={() => setChannel(c)}
-            className={`h-11 rounded-xl border text-sm font-semibold ${channel === c ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-line'}`}
+            className={`h-11 rounded-xl border text-sm font-semibold ${channel === c ? 'border-magenta bg-brand-50 text-magenta' : 'border-line'}`}
           >
             {c}
           </button>

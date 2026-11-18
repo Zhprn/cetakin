@@ -1,8 +1,9 @@
-import { CheckCircle2, Clock, FileText, RefreshCw } from 'lucide-react';
+import { CheckCircle2, FileText, RefreshCw } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { CmyDots } from '../../components/Logo';
 import { useCountdown } from '../../lib/format';
 import type { Session } from '../../types';
-import { KButton, Spinner } from './ui';
+import { KButton } from './ui';
 
 interface Props {
   session: Session;
@@ -10,10 +11,24 @@ interface Props {
   onExtend: () => void;
 }
 
-const steps = [
-  'Buka kamera HP atau QR Scanner, arahkan ke kode QR di samping',
-  'Pilih file PDF, DOCX, atau gambar dari penyimpanan HP',
-  'Tekan tombol "Kirim ke kiosk" di layar HP Anda',
+const steps: { color: string; text: React.ReactNode }[] = [
+  { color: 'bg-sky-400', text: 'Buka kamera HP atau QR Scanner, arahkan ke kode QR di samping' },
+  {
+    color: 'bg-magenta',
+    text: (
+      <>
+        Pilih file <b>PDF, DOCX, atau gambar</b> dari penyimpanan HP
+      </>
+    ),
+  },
+  {
+    color: 'bg-yellow',
+    text: (
+      <>
+        Tekan tombol <b>"Kirim ke kiosk"</b> di layar HP Anda
+      </>
+    ),
+  },
 ];
 
 /** QR Upload: pelanggan scan QR untuk mengirim dokumen dari HP. */
@@ -21,35 +36,35 @@ export function UploadScreen({ session, onCancel, onExtend }: Props) {
   const { seconds, label } = useCountdown(session.expiresAt);
   const expired = seconds <= 0;
   const docs = session.documents;
+  // Hanya tampilkan domain + kode kiosk sebagai penanda; link upload sebenarnya berisi token rahasia di dalam QR
+  const shortUrl = `${new URL(session.uploadUrl).host} · ${session.kiosk.code}`;
 
   return (
-    <div className="absolute left-[70px] top-[220px] flex h-[508px] w-[1300px] justify-between">
-      <div className="flex w-[700px] flex-col">
-        <h2 className="text-[44px] font-extrabold tracking-tight">Scan untuk upload dokumen</h2>
-        <ol className="mt-8 space-y-5">
+    <div className="absolute left-[70px] top-[214px] flex w-[1300px] justify-between">
+      <div className="flex w-[644px] flex-col">
+        <h2 className="text-[40px] font-bold tracking-tight">Scan untuk upload dokumen</h2>
+        <ol className="mt-4 space-y-2.5">
           {steps.map((s, i) => (
-            <li key={i} className="flex items-start gap-5">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[22px] font-extrabold text-brand-700">
-                {i + 1}
-              </span>
-              <span className="pt-2 text-[21px] leading-snug">{s}</span>
+            <li key={i} className="flex h-[81px] items-center gap-3 rounded-2xl border border-line bg-white px-5 text-[16px]">
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[16px] font-semibold text-white ${s.color}`}>{i + 1}</span>
+              <span>{s.text}</span>
             </li>
           ))}
         </ol>
 
-        <div className="mt-8 rounded-2xl bg-slate-50 px-6 py-4">
+        <div className="mt-8 flex min-h-[72px] items-center rounded-2xl border border-[#a9acbb] bg-paper px-5 py-3 text-[16px]">
           {docs.length === 0 ? (
-            <div className="flex items-center gap-3 text-[19px] font-semibold text-brand-700">
-              <Spinner /> Menunggu dokumen dari {session.phoneMasked}…
+            <div className="flex items-center gap-3">
+              <CmyDots animate /> Menunggu dokumen dari {session.phoneMasked}…
             </div>
           ) : (
             <div>
-              <div className="flex items-center gap-3 text-[18px] font-semibold text-brand-700">
-                <Spinner /> {docs.length} dokumen diterima, menunggu "Kirim ke kiosk"…
+              <div className="flex items-center gap-3 font-semibold">
+                <CmyDots animate /> {docs.length} dokumen diterima, menunggu "Kirim ke kiosk"…
               </div>
-              <ul className="mt-2 space-y-1">
+              <ul className="mt-1.5 space-y-0.5">
                 {docs.slice(0, 3).map((d) => (
-                  <li key={d.id} className="flex items-center gap-2 text-[16px] text-muted">
+                  <li key={d.id} className="flex items-center gap-2 text-[14px] text-muted">
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                     <FileText className="h-4 w-4" /> {d.name} · {d.pages} hal
                   </li>
@@ -59,27 +74,29 @@ export function UploadScreen({ session, onCancel, onExtend }: Props) {
           )}
         </div>
 
-        <KButton variant="outline" className="mt-auto w-[194px]" onClick={onCancel}>
-          Batal
-        </KButton>
+        <div className="mt-8 flex items-center gap-4">
+          <KButton variant="outline" className="w-[110px] px-0" onClick={onCancel}>
+            Batal
+          </KButton>
+          <span className={`flex h-14 items-center rounded-full px-6 text-[17px] font-semibold ${seconds < 60 ? 'bg-red-50 text-red-600' : 'bg-sun-50 text-sun-600'}`}>
+            QR berlaku {label}
+          </span>
+        </div>
       </div>
 
-      <div className="flex w-[480px] flex-col items-center justify-center rounded-[32px] border border-line bg-white p-8 shadow-[0_30px_60px_-30px_rgba(15,23,42,.35)]">
-        <div className="relative rounded-3xl border-2 border-brand-100 p-5">
-          <QRCodeSVG value={session.uploadUrl} size={300} level="M" className={expired ? 'opacity-10' : ''} />
+      <div className="mr-[170px] mt-[88px] flex flex-col items-center">
+        <div className="relative rounded-[18px] border-2 border-ink bg-white p-[18px] shadow-[0_30px_60px_-30px_rgba(19,20,28,.35)]">
+          <QRCodeSVG value={session.uploadUrl} size={256} level="M" fgColor="#13141c" className={expired ? 'opacity-10' : ''} />
           {expired && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
-              <p className="text-[20px] font-bold">QR kedaluwarsa</p>
-              <KButton onClick={onExtend} className="h-12 text-[16px]">
+              <p className="text-[19px] font-bold">QR kedaluwarsa</p>
+              <KButton onClick={onExtend} className="h-12 px-6 text-[15px]">
                 <RefreshCw className="h-5 w-5" /> Perbarui QR
               </KButton>
             </div>
           )}
         </div>
-        <div className={`mt-6 flex items-center gap-2 rounded-full px-5 py-2 text-[18px] font-bold ${seconds < 60 ? 'bg-red-50 text-red-600' : 'bg-brand-50 text-brand-700'}`}>
-          <Clock className="h-5 w-5" /> QR berlaku {label}
-        </div>
-        <p className="mt-3 text-[16px] text-muted">{session.shortUrl}</p>
+        <p className="mt-4 text-[20px] text-[#5b5e6a]">{shortUrl}</p>
       </div>
     </div>
   );

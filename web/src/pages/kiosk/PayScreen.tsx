@@ -1,4 +1,4 @@
-import { Clock, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { rupiah, useCountdown } from '../../lib/format';
 import type { Order } from '../../types';
@@ -26,61 +26,60 @@ export function PayScreen({ order, busy, nmid, onCancel, onRegenerate }: Props) 
   return (
     <div className="absolute left-[70px] top-[160px] flex h-[616px] w-[1300px] justify-between">
       <div className="flex w-[630px] flex-col">
-        <h2 className="text-[32px] font-extrabold tracking-tight">Tagihan</h2>
-        <div className="mt-6 rounded-[24px] border border-line bg-white p-7 text-[19px]">
-          {order.bwPages > 0 && <Line label="Hitam-putih" value={`${order.bwPages} hal`} />}
-          {order.colorPages > 0 && <Line label="Berwarna" value={`${order.colorPages} hal`} />}
+        <h2 className="text-[32px] font-bold tracking-tight">Tagihan</h2>
+        <div className="mt-6 rounded-2xl border border-[#c9ccd6] bg-white px-[17px] py-6 text-[16px] shadow-[0_24px_48px_-32px_rgba(19,20,28,.35)]">
+          {order.bwPages > 0 && <Line dot="bg-ink" label="Hitam-putih" value={`${order.bwPages} hal`} />}
+          {order.colorPages > 0 && <Line dot="bg-magenta" label="Berwarna" value={`${order.colorPages} hal`} />}
           <Line label={formula} value={rupiah(order.subtotal)} muted />
-          {order.discount > 0 && <Line label={`Promo ${order.promoName ?? ''}`} value={`- ${rupiah(order.discount)}`} accent />}
+          {order.discount > 0 && <Line label={`Promo ${order.promoName ?? ''}`} value={`- ${rupiah(order.discount)}`} muted />}
           <Line label="Biaya layanan" value={rupiah(order.serviceFee)} muted />
-          <div className="mt-4 flex items-center justify-between border-t border-dashed border-slate-300 pt-5">
-            <span className="font-bold">Total Pembayaran</span>
-            <span className="text-[40px] font-extrabold text-brand-700">{rupiah(order.total)}</span>
+          <div className="mt-4 flex items-center justify-between border-t border-line pt-6">
+            <span className="font-semibold">Total Pembayaran</span>
+            <span className="text-[32px] font-semibold">{rupiah(order.total)}</span>
           </div>
         </div>
-        <p className="mt-6 text-[17px] text-muted">
+        <p className="mt-6 text-[16px] text-[#3c3e48]">
           Order #{order.id} · {order.phoneMasked}
         </p>
-        <KButton variant="outline" className="mt-auto w-[194px]" onClick={onCancel} disabled={busy}>
+        <KButton variant="outline" className="mt-auto w-[194px] border-line" onClick={onCancel} disabled={busy}>
           Batalkan
         </KButton>
       </div>
 
-      <div className="flex w-[638px] flex-col items-center rounded-[32px] border border-line bg-white px-10 pt-[26px] shadow-[0_30px_60px_-30px_rgba(15,23,42,.35)]">
-        <h3 className="w-full text-center text-[22px] font-bold">Scan QRIS untuk bayar</h3>
-        <div className="mt-[39px] flex w-[304px] flex-col items-center rounded-3xl border-2 border-slate-200 p-[17px]">
-          <div className="relative flex h-[272px] w-[270px] items-center justify-center">
-            {order.qrString && <QRCodeSVG value={order.qrString} size={262} level="M" className={expired ? 'opacity-10' : ''} />}
+      <div className="flex w-[638px] flex-col items-center rounded-[24px] border border-[#c9ccd6] bg-white px-10 pt-[26px] shadow-[0_24px_48px_-32px_rgba(19,20,28,.35)]">
+        <h3 className="w-full text-center text-[24px] font-bold">Scan QRIS untuk bayar</h3>
+        <div className="mt-[26px] flex w-[304px] flex-col items-center rounded-2xl border border-sky-400 p-[17px]">
+          <div className="relative flex h-[272px] w-[270px] items-center justify-center rounded-xl border-2 border-ink">
+            {order.qrString && <QRCodeSVG value={order.qrString} size={232} level="M" fgColor="#13141c" className={expired ? 'opacity-10' : ''} />}
             {expired && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center">
-                <p className="text-[19px] font-bold">QRIS kedaluwarsa</p>
-                <KButton onClick={onRegenerate} disabled={busy} className="h-12 text-[16px]">
+                <p className="text-[18px] font-bold">QRIS kedaluwarsa</p>
+                <KButton onClick={onRegenerate} disabled={busy} className="h-12 px-6 text-[15px]">
                   {busy ? <Spinner /> : <><RefreshCw className="h-5 w-5" /> Buat QRIS baru</>}
                 </KButton>
               </div>
             )}
           </div>
-          <p className="mt-4 text-[17px] font-bold tracking-wide">QRIS · NMID {nmid}</p>
+          <p className="mt-4 text-[18px] text-[#5b5e6a]">QRIS · NMID {nmid}</p>
         </div>
-        <p className="mt-[38px] text-center text-[16px] text-muted">Semua e-wallet &amp; m-banking (GoPay, OVO, DANA, BCA, Mandiri)</p>
-        <div
-          className={`mt-4 flex h-12 items-center gap-2 rounded-full px-6 text-[19px] font-bold ${
-            seconds < 60 ? 'bg-red-50 text-red-600' : 'bg-brand-50 text-brand-700'
-          }`}
-        >
-          <Clock className="h-5 w-5" /> Berlaku {label}
-        </div>
-        <p className="mt-4 text-[14px] text-muted">Cetak dimulai otomatis setelah lunas.</p>
+        <p className="mt-[38px] text-center text-[16px]">Semua e-wallet &amp; m-banking (GoPay, OVO, DANA, BCA, Mandiri)</p>
+        <span className={`mt-4 flex h-12 items-center rounded-xl px-6 text-[19px] font-semibold ${seconds < 60 ? 'bg-red-50 text-red-600' : 'bg-sun-50 text-sun-600'}`}>
+          Berlaku {label}
+        </span>
+        <p className="mt-4 text-[14px] text-[#5b5e6a]">Cetak dimulai otomatis setelah lunas.</p>
       </div>
     </div>
   );
 }
 
-function Line({ label, value, muted, accent }: { label: string; value: string; muted?: boolean; accent?: boolean }) {
+function Line({ label, value, muted, dot }: { label: string; value: string; muted?: boolean; dot?: string }) {
   return (
-    <div className={`flex justify-between py-1.5 ${accent ? 'text-emerald-700' : ''}`}>
-      <span className={muted ? 'text-muted' : 'font-semibold'}>{label}</span>
-      <span className="font-semibold">{value}</span>
+    <div className="flex items-center justify-between py-1.5">
+      <span className={`flex items-center gap-2.5 ${muted ? 'text-[#3c3e48]' : ''}`}>
+        {dot && <span className={`h-4 w-4 rounded-full ${dot}`} />}
+        {label}
+      </span>
+      <span className={muted ? '' : 'font-semibold'}>{value}</span>
     </div>
   );
 }

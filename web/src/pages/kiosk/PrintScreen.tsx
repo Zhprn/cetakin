@@ -1,11 +1,12 @@
-import { AlertTriangle, CheckCircle2, Lock, Printer } from 'lucide-react';
+import { AlertTriangle, Lock } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { SuccessBadge } from '../../components/Logo';
 import type { Order } from '../../types';
 import { KButton } from './ui';
 
 const RETURN_SECONDS = 15;
 
-/** Lunas: progres cetak, lalu kembali ke layar awal dalam 15 detik. */
+/** Lunas 1–3: progres cetak, lalu kembali ke layar awal dalam 15 detik. */
 export function PrintScreen({ order, printed, onDone }: { order: Order; printed: number; onDone: () => void }) {
   const total = order.totalPages;
   const done = order.status === 'printed';
@@ -24,40 +25,42 @@ export function PrintScreen({ order, printed, onDone }: { order: Order; printed:
   }, [done, left, onDone]);
 
   return (
-    <div className="absolute left-[290px] top-[180px] flex min-h-[478px] w-[860px] flex-col items-center rounded-[32px] border border-line bg-white px-14 py-9 text-center shadow-[0_30px_60px_-30px_rgba(15,23,42,.35)]">
-      <div className={`flex h-20 w-20 items-center justify-center rounded-full ${failed ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'}`}>
-        {failed ? <AlertTriangle className="h-11 w-11" /> : done ? <CheckCircle2 className="h-11 w-11" /> : <Printer className="h-10 w-10 animate-pulse" />}
-      </div>
-      <h2 className="mt-5 text-[30px] font-extrabold tracking-tight">
-        {failed ? 'Pembayaran berhasil, cetak tertunda' : done ? 'Cetak selesai, silakan ambil dokumen' : 'Pembayaran berhasil, sedang mencetak'}
+    <div className="absolute left-[290px] top-[210px] flex w-[860px] flex-col items-center text-center">
+      {failed ? (
+        <div className="flex h-[62px] w-[62px] items-center justify-center rounded-full bg-amber-100 text-amber-600">
+          <AlertTriangle className="h-8 w-8" />
+        </div>
+      ) : (
+        <SuccessBadge />
+      )}
+      <h2 className="mt-4 text-[32px] font-bold tracking-tight">
+        {failed ? 'Pembayaran berhasil, cetak tertunda' : 'Pembayaran berhasil, sedang mencetak'}
       </h2>
-      <p className="mt-2 text-[17px] text-muted">
-        Order #{order.id} •{' '}
-        {failed
-          ? `${order.failureReason ?? 'Printer bermasalah'}. Petugas sudah dinotifikasi dan akan membantu Anda.`
-          : 'Jangan tinggalkan kiosk hingga seluruh halaman selesai.'}
+      <p className="mt-3 text-[16px] text-[#3c3e48]">
+        Order <b className="text-ink">#{order.id}</b> •{' '}
+        {failed ? `${order.failureReason ?? 'Printer bermasalah'}. Petugas sudah dinotifikasi.` : 'Jangan tinggalkan kiosk hingga seluruh halaman selesai.'}
       </p>
 
-      <div className="mt-8 w-full rounded-2xl bg-slate-50 p-6 text-left">
+      <div className="mt-6 w-full rounded-2xl border border-[#c9ccd6] bg-white px-[17px] py-[30px] text-left shadow-[0_24px_48px_-32px_rgba(19,20,28,.35)]">
         <div className="flex items-baseline justify-between">
-          <span className="text-[18px] font-semibold">Mencetak Halaman</span>
-          <span className="text-[30px] font-extrabold text-brand-700">
+          <span className="text-[16px] font-semibold">Mencetak Halaman</span>
+          <span className="text-[16px] font-semibold">
             {printed} / {total}
           </span>
         </div>
-        <div className="mt-3 h-3 overflow-hidden rounded-full bg-slate-200">
+        <div className="mt-4 h-4 overflow-hidden rounded-full bg-[#ececec]">
           <div
-            className={`h-full rounded-full transition-[width] duration-500 ${failed ? 'bg-amber-500' : 'bg-[linear-gradient(90deg,var(--color-cyan),var(--color-brand-500))]'}`}
-            style={{ width: `${pct}%` }}
+            className={`h-full rounded-full transition-[width] duration-500 ${failed ? 'bg-amber-500' : 'bg-cmy'}`}
+            style={{ width: `${Math.max(pct, 4)}%` }}
           />
         </div>
-        <p className="mt-4 text-[16px] text-muted">Ambil hasil di slot output bawah. Struk dikirim ke WhatsApp Anda.</p>
       </div>
 
-      <p className="mt-5 flex items-center gap-2 text-[14px] text-muted">
-        <Lock className="h-4 w-4" /> File dihapus otomatis setelah selesai · kembali ke layar awal dalam {done ? left : RETURN_SECONDS} detik
+      <p className="mt-8 text-[16px] text-[#3c3e48]">Ambil hasil di slot output bawah. Struk dikirim ke WhatsApp Anda.</p>
+      <p className="mt-3 flex items-center gap-1.5 text-[15px] text-[#a4a6b0]">
+        <Lock className="h-4 w-4 text-sun-600" /> File dihapus otomatis setelah selesai · kembali ke layar awal dalam {done ? left : RETURN_SECONDS} detik
       </p>
-      <KButton className="mt-6 w-[260px]" disabled={!done && !failed} onClick={onDone}>
+      <KButton variant={done ? 'primary' : 'outline'} className="mt-6 w-[194px] border-line" disabled={!done && !failed} onClick={onDone}>
         Selesai
       </KButton>
     </div>

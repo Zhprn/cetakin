@@ -22,43 +22,43 @@ export function PhoneScreen({ busy, error, onCancel, onSubmit }: Props) {
   };
 
   return (
-    <div className="absolute left-[70px] top-[240px] flex h-[400px] w-[1300px] justify-between">
-      <div className="flex w-[642px] flex-col">
-        <h2 className="text-[44px] font-extrabold tracking-tight">Masukkan nomor HP</h2>
-        <p className="mt-2 text-[20px] text-muted">Untuk kirim struk dan menghubungi bila ada kendala cetak.</p>
-        <label className="mt-8 text-[17px] font-semibold text-muted">Nomor WhatsApp</label>
+    <div className="absolute left-[70px] top-[240px] flex h-[400px] w-[1300px] items-start justify-between">
+      <div className="mt-[38px] flex w-[640px] flex-col">
+        <h2 className="text-[40px] font-bold tracking-tight">Masukkan nomor HP</h2>
+        <p className="mt-3 text-[17px] text-[#3c3e48]">Untuk kirim struk dan menghubungi bila ada kendala cetak.</p>
+        <label className="mt-12 text-[16px] font-semibold">Nomor WhatsApp</label>
         <div
-          className={`mt-2 flex h-[84px] items-center rounded-2xl border-2 px-6 text-[40px] font-bold tracking-wide ${
-            error ? 'border-red-300 bg-red-50' : 'border-brand-500 bg-brand-50/40'
+          className={`mt-3 flex h-[72px] items-center rounded-[14px] border bg-white px-5 text-[26px] font-medium tracking-wide ${
+            error ? 'border-red-400 bg-red-50' : 'border-magenta'
           }`}
         >
-          {digits ? groupPhone(digits) : <span className="text-slate-300">0812 3456 4471</span>}
-          <span className="ml-1 h-11 w-[3px] animate-pulse bg-brand-600" />
+          {digits ? groupPhone(digits) : <span className="text-[#b3b5bd]">0812 3456 4471</span>}
+          <span className="ml-0.5 h-8 w-[2px] animate-pulse bg-magenta" />
         </div>
-        <p className={`mt-2 h-6 text-[16px] ${error ? 'text-red-600' : 'text-muted'}`}>
+        <p className={`mt-2 h-6 text-[15px] ${error ? 'text-red-600' : 'text-muted'}`}>
           {error ?? (digits && !valid ? 'Nomor diawali 08, 10–13 digit' : '')}
         </p>
-        <div className="mt-auto flex gap-4">
-          <KButton variant="outline" className="w-[180px]" onClick={onCancel} disabled={busy}>
+        <div className="mt-2 flex gap-4">
+          <KButton variant="outline" className="w-[110px] px-0" onClick={onCancel} disabled={busy}>
             Batal
           </KButton>
           <KButton className="flex-1" disabled={!valid || busy} onClick={() => onSubmit(digits)}>
-            {busy ? <Spinner /> : <>Mulai Cetak <ArrowRight className="h-6 w-6" /></>}
+            {busy ? <Spinner /> : <>Mulai Cetak <ArrowRight className="h-5 w-5" /></>}
           </KButton>
         </div>
       </div>
 
-      <div className="grid w-[560px] grid-cols-3 gap-4">
+      <div className="grid w-[530px] grid-cols-3 gap-4">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'del'].map((k) => (
           <button
             key={k}
             onClick={() => press(k)}
-            className={`flex h-[88px] items-center justify-center rounded-2xl text-[34px] font-bold transition active:scale-95 ${
-              k === 'C' ? 'bg-red-50 text-red-600 active:bg-red-100' : k === 'del' ? 'bg-slate-100 text-ink active:bg-slate-200' : 'bg-slate-100 active:bg-brand-100'
+            className={`flex h-[88px] items-center justify-center rounded-2xl border text-[22px] font-semibold shadow-[0_14px_28px_-18px_rgba(19,20,28,.35)] transition active:scale-95 ${
+              k === 'C' ? 'border-brand-200 bg-[#fdecf2] active:bg-brand-100' : 'border-line bg-white active:bg-sky-50'
             }`}
             aria-label={k === 'del' ? 'Hapus' : k}
           >
-            {k === 'del' ? <Delete className="h-9 w-9" /> : k}
+            {k === 'del' ? <Delete className="h-7 w-7" /> : k}
           </button>
         ))}
       </div>

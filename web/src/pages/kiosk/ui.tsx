@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { CmyStripe, Logo } from '../../components/Logo';
 
 /** Kanvas kiosk 1440×810 (ukuran frame Figma) yang diskalakan memenuhi layar sentuh. */
-export function KioskStage({ children, dark }: { children: ReactNode; dark?: boolean }) {
+export function KioskStage({ children }: { children: ReactNode }) {
   const [scale, setScale] = useState(1);
   useEffect(() => {
     const fit = () => setScale(Math.min(window.innerWidth / 1440, window.innerHeight / 810));
@@ -13,7 +13,7 @@ export function KioskStage({ children, dark }: { children: ReactNode; dark?: boo
     return () => window.removeEventListener('resize', fit);
   }, []);
   return (
-    <div className={`fixed inset-0 flex select-none items-center justify-center overflow-hidden ${dark ? 'bg-night' : 'bg-white'}`}>
+    <div className="fixed inset-0 flex select-none items-center justify-center overflow-hidden bg-paper">
       <div className="relative shrink-0 overflow-hidden" style={{ width: 1440, height: 810, transform: `scale(${scale})` }}>
         {children}
       </div>
@@ -23,12 +23,12 @@ export function KioskStage({ children, dark }: { children: ReactNode; dark?: boo
 
 export const STEPS = ['No HP', 'Upload', 'Pilih cetak', 'Bayar', 'Cetak'] as const;
 
-/** Header kiosk (Frame 13, tinggi 120) + stepper + strip CMY. */
+/** Header kiosk gelap (Frame 13, tinggi 120) + stepper + strip CMY (Frame 487). */
 export function KioskHeader({ step }: { step: number }) {
   return (
     <>
-      <header className="flex h-[120px] items-center justify-between bg-white px-[70px]">
-        <Logo className="text-[46px]" />
+      <header className="flex h-[120px] items-center justify-between bg-night px-[70px]">
+        <Logo tone="light" className="h-[64px]" />
         <ol className="flex items-center gap-3">
           {STEPS.map((label, i) => {
             const done = i < step;
@@ -36,19 +36,16 @@ export function KioskHeader({ step }: { step: number }) {
             return (
               <li
                 key={label}
-                className={`flex h-[38px] items-center gap-2 rounded-full px-4 text-[17px] font-semibold ${
+                className={`flex h-[38px] items-center gap-2.5 rounded-full px-[18px] text-[17px] font-semibold ${
                   done
-                    ? 'bg-brand-50 text-brand-700'
+                    ? 'border border-magenta bg-[#3a1a2c] text-white'
                     : current
-                      ? 'bg-brand-600 text-white shadow-[0_6px_16px_-6px_rgba(31,87,230,.6)]'
-                      : 'border border-line text-muted'
+                      ? 'border border-sky-400 bg-[#e8eef8] text-ink'
+                      : 'bg-night-card text-white'
                 }`}
               >
-                {done ? (
-                  <Check className="h-5 w-5" strokeWidth={3} />
-                ) : current ? (
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-xs text-brand-700">{i + 1}</span>
-                ) : null}
+                {done && <Check className="h-4 w-4" strokeWidth={3} />}
+                {current && <span className="h-3 w-3 rounded-full bg-yellow" />}
                 {label}
               </li>
             );
@@ -62,6 +59,7 @@ export function KioskHeader({ step }: { step: number }) {
 
 type Variant = 'primary' | 'outline' | 'ghost' | 'danger';
 
+/** Tombol bulat penuh (pill) seperti desain. */
 export function KButton({
   variant = 'primary',
   className = '',
@@ -69,14 +67,14 @@ export function KButton({
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   const styles: Record<Variant, string> = {
-    primary: 'bg-brand-600 text-white active:bg-brand-700 disabled:bg-slate-300',
-    outline: 'border-2 border-line bg-white text-ink active:bg-slate-50 disabled:text-slate-300',
-    ghost: 'text-brand-700 active:bg-brand-50',
-    danger: 'border-2 border-red-200 bg-white text-red-600 active:bg-red-50',
+    primary: 'bg-magenta text-white shadow-[0_10px_24px_-12px_rgba(211,47,125,.8)] active:bg-brand-700 disabled:bg-[#e7b9cf] disabled:shadow-none',
+    outline: 'border border-ink bg-white text-ink active:bg-slate-50 disabled:border-line disabled:text-slate-300',
+    ghost: 'text-magenta active:bg-brand-50',
+    danger: 'border border-brand-200 bg-white text-magenta active:bg-brand-50',
   };
   return (
     <button
-      className={`flex h-14 items-center justify-center gap-2 rounded-2xl px-6 text-[18px] font-bold transition active:scale-[.98] disabled:cursor-not-allowed ${styles[variant]} ${className}`}
+      className={`flex h-14 items-center justify-center gap-2 rounded-full px-8 text-[17px] font-semibold transition active:scale-[.98] disabled:cursor-not-allowed ${styles[variant]} ${className}`}
       {...rest}
     >
       {children}

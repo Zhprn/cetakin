@@ -1,7 +1,7 @@
-import { AlertCircle, ArrowRight, CheckCircle2, FileText, Link2, Plus, Timer, UploadCloud, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, Plus, Printer, Timer, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Logo } from '../../components/Logo';
+import { Logo, SuccessBadge } from '../../components/Logo';
 import { api, ApiError, uploadWithProgress } from '../../lib/api';
 import { fileSize, rupiah, useCountdown } from '../../lib/format';
 import { useSocketEvent, useSocketJoin } from '../../lib/socket';
@@ -19,6 +19,8 @@ interface Pending {
 
 const ACCEPT = '.pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const MAX = 20 * 1024 * 1024;
+const card = 'rounded-2xl border border-[#c9ccd6] bg-white shadow-[0_16px_32px_-24px_rgba(19,20,28,.4)]';
+const dotColor = (i: number) => (i % 2 === 0 ? 'bg-magenta' : 'bg-sky-400');
 
 /** Halaman HP setelah scan QR kiosk: Scan QR → Dokumen Terkirim → Pembayaran diterima. */
 export default function UploadPage() {
@@ -98,9 +100,9 @@ export default function UploadPage() {
   if (fatal) {
     return (
       <MobileShell>
-        <Logo className="text-[30px]" />
+        <Logo className="h-[47px]" />
         <div className="mt-16 flex flex-col items-center text-center">
-          <AlertCircle className="h-14 w-14 text-amber-500" />
+          <AlertCircle className="h-14 w-14 text-sun-600" />
           <h1 className="mt-4 text-xl font-bold">Tidak dapat melanjutkan</h1>
           <p className="mt-2 text-sm text-muted">{fatal}</p>
         </div>
@@ -110,7 +112,7 @@ export default function UploadPage() {
   if (!session) {
     return (
       <MobileShell>
-        <Logo className="text-[30px]" />
+        <Logo className="h-[47px]" />
         <p className="mt-16 text-center text-sm text-muted">Menghubungkan ke kiosk…</p>
       </MobileShell>
     );
@@ -123,6 +125,7 @@ export default function UploadPage() {
 
   const docs = session.documents;
 
+  // ---------------------------------------------------------------- Dokumen Terkirim
   if (view === 'sent') {
     return (
       <MobileShell
@@ -134,31 +137,25 @@ export default function UploadPage() {
           )
         }
       >
-        <Logo className="text-[30px]" />
-        <div className="mt-8 flex flex-col items-center text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
-            <CheckCircle2 className="h-9 w-9 text-emerald-600" />
-          </div>
-          <h1 className="mt-4 text-[22px] font-extrabold">Dokumen Terkirim</h1>
-          <p className="mt-1.5 text-sm text-muted">Lanjutkan di layar kiosk: pilih hitam-putih atau berwarna, lalu bayar.</p>
+        <div className="mt-6 flex flex-col items-center text-center">
+          <SuccessBadge size={72} />
+          <h1 className="mt-3 text-[24px] font-bold">Dokumen Terkirim</h1>
+          <p className="mt-2 text-[12px] text-[#3c3e48]">Lanjutkan di layar kiosk: pilih hitam-putih atau berwarna, lalu bayar.</p>
         </div>
-        <ul className="mt-6 space-y-2.5">
-          {docs.map((d) => (
-            <li key={d.id} className="flex items-center gap-3 rounded-xl border border-line p-3">
-              <FileIcon name={d.name} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{d.name}</p>
-                <p className="text-xs text-muted">
-                  {d.pages} hal · {fileSize(d.size)}
-                </p>
-              </div>
-              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">Terkirim</span>
+        <ul className={`mt-6 divide-y divide-line px-3 ${card}`}>
+          {docs.map((d, i) => (
+            <li key={d.id} className="flex items-center gap-2 py-3.5 text-[13px]">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor(i)}`} />
+              <span className="min-w-0 flex-1 truncate font-semibold">{d.name}</span>
+              <span className="text-[#9b9da7]">Terkirim</span>
             </li>
           ))}
         </ul>
         {order?.status === 'pending_payment' && (
-          <div className="mt-6 rounded-xl bg-brand-50 p-4 text-sm">
-            <p className="font-semibold text-brand-800">Tagihan #{order.id}: {rupiah(order.total)}</p>
+          <div className="mt-5 rounded-2xl border border-brand-200 bg-brand-50 p-4 text-[13px]">
+            <p className="font-semibold text-brand-800">
+              Tagihan #{order.id}: {rupiah(order.total)}
+            </p>
             <p className="mt-1 text-brand-700">Scan QRIS di layar kiosk untuk membayar.</p>
           </div>
         )}
@@ -166,6 +163,7 @@ export default function UploadPage() {
     );
   }
 
+  // ---------------------------------------------------------------- Scan QR / Upload dokumen
   const uploading = pending.some((p) => !p.error);
 
   return (
@@ -176,66 +174,64 @@ export default function UploadPage() {
         </MButton>
       }
     >
-      <Logo className="text-[30px]" />
-      <div className="mt-[12px] space-y-5">
+      <Logo className="h-[47px]" />
+      <div className="mt-3 space-y-5">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">
-            <Link2 className="h-3.5 w-3.5" /> Terhubung ke Kiosk {session.kiosk.code}
+          <span className="inline-flex items-center gap-2 rounded-full bg-[#dfe7ef] px-4 py-2 text-[12px]">
+            <span className="h-2 w-2 rounded-full bg-sky-400" /> Terhubung ke Kiosk {session.kiosk.code}
           </span>
-          <h1 className="mt-4 text-[24px] font-extrabold tracking-tight">Upload dokumen</h1>
-          <p className="mt-1 text-sm text-muted">Sesi untuk {session.phoneMasked}. Halaman dihitung dan dicetak di layar kiosk.</p>
+          <h1 className="mt-4 text-[24px] font-bold tracking-tight">Upload dokumen</h1>
+          <p className="mt-2 text-[12px] text-[#3c3e48]">
+            Sesi untuk <b className="text-ink">{session.phoneMasked}.</b> Halaman dihitung dan dicetak di layar kiosk.
+          </p>
         </div>
 
         <button
           onClick={() => input.current?.click()}
-          className="flex h-[214px] w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed border-brand-200 bg-brand-50/40 active:bg-brand-50"
+          className="flex h-[214px] w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed border-sky-400 active:bg-sky-50"
         >
-          <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-brand-100">
-            <UploadCloud className="h-7 w-7 text-brand-600" />
+          <span className="flex h-[52px] w-[52px] items-center justify-center rounded-xl bg-[#dcebf7]">
+            <Upload className="h-5 w-5 text-sky-600" />
           </span>
-          <span className="mt-3 text-xs text-muted">PDF, DOCX, JPG, PNG. maks 20mb</span>
-          <span className="mt-4 rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-bold text-white">Ketuk untuk pilih file</span>
+          <span className="mt-4 text-[11px] text-[#3c3e48]">PDF, DOCX, JPG, PNG. maks 20mb</span>
+          <span className="mt-2 text-[13px] font-semibold">Ketuk untuk pilih file</span>
         </button>
         <input ref={input} type="file" accept={ACCEPT} multiple hidden onChange={(e) => pick(e.target.files)} />
 
         {(docs.length > 0 || pending.length > 0) && (
           <ul className="space-y-2.5">
-            {docs.map((d) => (
-              <li key={d.id} className="rounded-xl border border-line p-[13px]">
-                <div className="flex items-center gap-3">
-                  <FileIcon name={d.name} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{d.name}</p>
-                    <p className="text-xs text-muted">
-                      {fileSize(d.size)} · {d.pages} halaman
-                    </p>
-                  </div>
-                  <button onClick={() => remove(d.id)} className="rounded-lg p-1.5 text-muted active:bg-slate-100" aria-label="Hapus">
+            {docs.map((d, i) => (
+              <li key={d.id} className={`p-[13px] ${card}`}>
+                <div className="flex items-center gap-2 text-[13px]">
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor(i)}`} />
+                  <span className="min-w-0 flex-1 truncate font-semibold">{d.name}</span>
+                  <span className="text-[#7c7f8a]">
+                    {fileSize(d.size)} · {d.pages} hal
+                  </span>
+                  <button onClick={() => remove(d.id)} className="-mr-1 rounded-lg p-1 text-muted active:bg-slate-100" aria-label="Hapus">
                     <X className="h-4 w-4" />
                   </button>
                 </div>
-                <div className="mt-2.5 h-2 rounded-full bg-emerald-500" />
+                <div className="bg-cmy mt-2.5 h-2 rounded-full" />
               </li>
             ))}
             {pending.map((p) => (
-              <li key={p.key} className={`rounded-xl border p-[13px] ${p.error ? 'border-red-200 bg-red-50' : 'border-line'}`}>
-                <div className="flex items-center gap-3">
-                  <FileIcon name={p.name} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{p.name}</p>
-                    <p className={`text-xs ${p.error ? 'text-red-600' : 'text-muted'}`}>
-                      {p.error ?? (p.processing ? 'Memeriksa & menghitung halaman…' : fileSize(p.size))}
-                    </p>
-                  </div>
+              <li key={p.key} className={`rounded-2xl border p-[13px] ${p.error ? 'border-red-200 bg-red-50' : 'border-[#c9ccd6] bg-white'}`}>
+                <div className="flex items-center gap-2 text-[13px]">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-magenta" />
+                  <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
+                  {!p.error && <span className="text-[#7c7f8a]">{p.processing ? 'Memeriksa…' : fileSize(p.size)}</span>}
                   {p.error && (
-                    <button onClick={() => setPending((x) => x.filter((y) => y.key !== p.key))} className="p-1.5 text-red-500" aria-label="Tutup">
+                    <button onClick={() => setPending((x) => x.filter((y) => y.key !== p.key))} className="p-1 text-red-500" aria-label="Tutup">
                       <X className="h-4 w-4" />
                     </button>
                   )}
                 </div>
-                {!p.error && (
-                  <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-slate-200">
-                    <div className="h-full rounded-full bg-brand-500 transition-[width]" style={{ width: `${p.progress}%` }} />
+                {p.error ? (
+                  <p className="mt-1.5 text-[12px] text-red-600">{p.error}</p>
+                ) : (
+                  <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-[#ececec]">
+                    <div className="bg-cmy h-full rounded-full transition-[width]" style={{ width: `${p.progress}%` }} />
                   </div>
                 )}
               </li>
@@ -243,7 +239,11 @@ export default function UploadPage() {
           </ul>
         )}
 
-        <div className={`flex items-center gap-2.5 rounded-xl px-[13px] py-[15px] text-sm font-semibold ${seconds < 60 ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-ink'}`}>
+        <div
+          className={`flex items-center gap-2.5 rounded-2xl border px-[13px] py-[15px] text-[14px] ${
+            seconds < 60 ? 'border-red-300 bg-red-50 text-red-600' : 'border-sun-400 bg-sun-50 text-sun-600'
+          }`}
+        >
           <Timer className="h-6 w-6" />
           {seconds > 0 ? `Sesi berakhir dalam ${label}` : 'Sesi upload berakhir. Perbarui QR di kiosk.'}
         </div>
@@ -252,63 +252,57 @@ export default function UploadPage() {
   );
 }
 
-function FileIcon({ name }: { name: string }) {
-  const ext = name.split('.').pop()?.toUpperCase() ?? '';
-  const color = ext === 'PDF' ? 'bg-red-50 text-red-600' : ext === 'DOCX' ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600';
-  return (
-    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${color}`}>
-      <FileText className="h-5 w-5" />
-    </span>
-  );
-}
-
 /** Scan QRIS — tampilan HP setelah pembayaran diterima. */
 export function PaidView({ order }: { order: Order }) {
   const failed = order.status === 'print_failed' || order.status === 'print_paused';
+  const kind = order.printType === 'Campuran' ? 'campuran' : order.printType === 'Warna' ? 'berwarna' : 'hitam-putih';
   return (
-    <MobileShell>
-      <Logo className="text-[30px]" />
-      <div className="mt-8 flex flex-col items-center text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
-          <CheckCircle2 className="h-9 w-9 text-emerald-600" />
+    <MobileShell footer={<p className="text-center text-[12px] text-[#3c3e48]">PT Cetakin Gralana Prima • Layanan Cetak Mandiri</p>}>
+      <div className="mt-6 flex flex-col items-center text-center">
+        <div className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-2 border-sky-400">
+          <Printer className="h-8 w-8 text-ink" />
         </div>
-        <h1 className="mt-4 text-[22px] font-extrabold">Pembayaran diterima</h1>
-        <p className="mt-1.5 text-sm text-muted">
+        <h1 className="mt-4 text-[24px] font-bold">Pembayaran diterima</h1>
+        <p className="mt-2 text-[12px] text-[#3c3e48]">
+          Order <b className="text-ink">#{order.id}</b>{' '}
           {order.status === 'printed'
-            ? `Order #${order.id} selesai dicetak. Ambil di slot output kiosk.`
+            ? 'selesai dicetak. Ambil di slot output kiosk.'
             : failed
-              ? `Order #${order.id} tertunda: ${order.failureReason ?? 'printer bermasalah'}. Petugas akan membantu.`
-              : `Order #${order.id} sedang dicetak. Ambil di slot output kiosk.`}
+              ? `tertunda: ${order.failureReason ?? 'printer bermasalah'}. Petugas akan membantu.`
+              : 'sedang dicetak. Ambil di slot output kiosk.'}
         </p>
       </div>
-      <div className="mt-6 rounded-2xl border border-line p-5">
-        <p className="text-sm text-muted">
-          {order.totalPages} halaman · {order.printType === 'Campuran' ? 'campuran' : order.printType === 'Warna' ? 'berwarna' : 'hitam-putih'}
-        </p>
-        <p className="mt-1 text-[30px] font-extrabold">{rupiah(order.total)}</p>
-        <div className="mt-4 flex justify-between border-t border-dashed border-line pt-4 text-sm">
-          <span className="text-muted">Dibayar via</span>
-          <span className="font-bold">
+      <div className={`mt-6 px-3 ${card}`}>
+        <div className="flex items-center justify-between border-b border-line py-4 text-[12px]">
+          <span className="text-[#3c3e48]">
+            {order.totalPages} halaman · {kind}
+          </span>
+          <span className="text-[13px] font-semibold">{rupiah(order.total)}</span>
+        </div>
+        <div className="flex items-center justify-between py-3 text-[12px]">
+          <span className="text-[#3c3e48]">Dibayar via</span>
+          <span className="rounded-lg bg-brand-100 px-2.5 py-1.5 font-semibold text-magenta">
             {order.paymentMethod ?? 'QRIS'}
             {order.paymentChannel ? ` · ${order.paymentChannel}` : ''}
           </span>
         </div>
         {order.status !== 'printed' && (
-          <div className="mt-4">
-            <div className="flex justify-between text-xs text-muted">
+          <div className="pb-4">
+            <div className="flex justify-between text-[11px] text-muted">
               <span>Progres cetak</span>
               <span>
                 {order.pagesPrinted}/{order.totalPages}
               </span>
             </div>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200">
-              <div className="h-full bg-brand-500" style={{ width: `${(order.pagesPrinted / Math.max(1, order.totalPages)) * 100}%` }} />
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#ececec]">
+              <div className="bg-cmy h-full rounded-full" style={{ width: `${(order.pagesPrinted / Math.max(1, order.totalPages)) * 100}%` }} />
             </div>
           </div>
         )}
       </div>
-      <p className="mt-8 text-center text-xs text-muted">Struk dikirim ke WhatsApp {order.phoneMasked}</p>
-      <p className="mt-auto pt-24 text-center text-xs text-slate-400">PT Cetakin Gralana Prima • Layanan Cetak Mandiri</p>
+      <p className="mt-8 text-center text-[12px]">
+        Struk dikirim ke WhatsApp <b>{order.phoneMasked}</b>
+      </p>
     </MobileShell>
   );
 }
