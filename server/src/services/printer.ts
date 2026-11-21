@@ -10,6 +10,8 @@ import type { DocumentRow, KioskRow, PageSelection, PrintMode } from '../types.j
 const execFileAsync = promisify(execFile);
 
 export class PrinterError extends Error {}
+/** Masalah di file order (bukan di printer): order gagal, tapi kiosk tidak dikunci. */
+export class DocumentError extends PrinterError {}
 
 export interface PrintPage {
   doc: DocumentRow;
@@ -73,7 +75,7 @@ async function buildPdf(pages: PrintPage[]): Promise<Uint8Array> {
   const cache = new Map<string, PDFDocument>();
   for (const p of pages) {
     const src = p.doc.preview_path;
-    if (!src) throw new PrinterError(`Dokumen ${p.doc.original_name} belum bisa dirender (LibreOffice tidak tersedia)`);
+    if (!src) throw new DocumentError(`Dokumen ${p.doc.original_name} belum bisa dirender (LibreOffice tidak tersedia)`);
     if (p.doc.kind === 'image') {
       const bytes = await fs.readFile(src);
       const img = p.doc.mime === 'image/png' ? await out.embedPng(bytes) : await out.embedJpg(bytes);
@@ -100,13 +102,26 @@ async function buildPdf(pages: PrintPage[]): Promise<Uint8Array> {
 }
 
 /**
- * Driver CUPS untuk mini-PC Linux: halaman dikelompokkan per mode (B/W / warna) berurutan,
- * dikirim lewat `lp` (argumen array, tanpa shell → aman dari command injection), lalu dipantau lewat `lpstat`.
- * Nama printer diambil dari kolom kiosk.location bila diawali "cups:" (mis. "cups:HP_Smart_Tank").
+ * Nama printer dari kolom kiosk.location bila diawali "printer:" atau "cups:"
+ * (mis. "printer:EPSON L120 Series"). Kosong → printer default sistem.
  */
-async function cupsPrint(job: PrintJob) {
-  const raw = job.kiosk.location.startsWith('cups:') ? job.kiosk.location.slice(5) : null;
-  const printer = raw && /^[A-Za-z0-9_.-]{1,64}$/.test(raw) ? raw : null;
+function printerName(kiosk: KioskRow): string | null {
+  const raw = kiosk.location.match(/^(?:printer|cups):(.+)$/)?.[1]?.trim();
+  return raw && /^[\w .()-]{1,128}$/.test(raw) ? raw : null;
+}
+
+interface Spooler {
+  /** Kirim satu file PDF ke antrean printer; hasilnya penanda job untuk poll(). */
+  submit(file: string, color: boolean, title: string): Promise<string | undefined>;
+  /** Status job di antrean. Melempar PrinterError bila printer bermasalah. */
+  poll(handle: string | undefined): Promise<{ pending: boolean; printed?: number }>;
+}
+
+/**
+ * Halaman dikelompokkan per mode (B/W / warna) berurutan, tiap kelompok satu job printer,
+ * lalu antrean dipantau tiap detik untuk progres per halaman.
+ */
+async function spoolPrint(job: PrintJob, spooler: Spooler) {
   const groups: PrintPage[][] = [];
   for (const p of job.pages) {
     const last = groups[groups.length - 1];
@@ -114,29 +129,146 @@ async function cupsPrint(job: PrintJob) {
     else groups.push([p]);
   }
   for (const [i, group] of groups.entries()) {
-    const file = path.join(config.uploadDir, `${job.jobId}-${i}.pdf`);
+    const title = `${job.jobId}-${i}`;
+    const file = path.join(config.uploadDir, `${title}.pdf`);
     await fs.writeFile(file, await buildPdf(group));
-    const args = [...(printer ? ['-d', printer] : []), '-t', job.jobId, '-o', group[0].mode === 'bw' ? 'ColorModel=Gray' : 'ColorModel=RGB', file];
-    const { stdout } = await execFileAsync('lp', args).catch((e: Error) => {
-      throw new PrinterError(`Gagal mengirim ke printer: ${e.message}`);
-    });
-    const cupsJob = stdout.match(/request id is (\S+)/)?.[1];
-    let done = 0;
-    for (let t = 0; t < 600; t++) {
-      await sleep(1000);
-      const { stdout: q } = await execFileAsync('lpstat', ['-o']).catch(() => ({ stdout: '' }));
-      const pending = cupsJob ? q.includes(cupsJob) : false;
-      const estimate = pending ? Math.min(group.length - 1, Math.floor(t / 3)) : group.length;
-      while (done < estimate) await job.onPage(group[done++]);
-      if (!pending) break;
+    try {
+      const handle = await spooler.submit(file, group[0].mode === 'color', title);
+      let done = 0;
+      for (let t = 0; t < 600; t++) {
+        await sleep(1000);
+        const s = await spooler.poll(handle);
+        // shortcut: spooler tidak tahu kapan kertas benar-benar keluar; fallback estimasi ~3 detik/halaman
+        const estimate = s.pending ? Math.min(group.length - 1, Math.max(s.printed ?? 0, Math.floor(t / 3))) : group.length;
+        while (done < estimate) await job.onPage(group[done++]);
+        if (!s.pending) break;
+      }
+      if (done < group.length) throw new PrinterError('Printer tidak merespons (timeout)');
+    } finally {
+      await fs.unlink(file).catch(() => {});
     }
-    await fs.unlink(file).catch(() => {});
-    if (done < group.length) throw new PrinterError('Printer tidak merespons (timeout)');
   }
 }
 
+/** CUPS (mini-PC Linux): `lp` dengan argumen array, tanpa shell → aman dari command injection. */
+function cupsSpooler(printer: string | null): Spooler {
+  return {
+    async submit(file, color, title) {
+      const args = [...(printer ? ['-d', printer] : []), '-t', title, '-o', color ? 'ColorModel=RGB' : 'ColorModel=Gray', file];
+      const { stdout } = await execFileAsync('lp', args).catch((e: Error) => {
+        throw new PrinterError(`Gagal mengirim ke printer: ${e.message}`);
+      });
+      return stdout.match(/request id is (\S+)/)?.[1];
+    },
+    async poll(cupsJob) {
+      const { stdout } = await execFileAsync('lpstat', ['-o']).catch(() => ({ stdout: '' }));
+      return { pending: cupsJob ? stdout.includes(cupsJob) : false };
+    },
+  };
+}
+
+/** Jalankan skrip PowerShell; parameter lewat env var (bukan disisipkan ke skrip) → aman dari injection. */
+async function powershell(script: string, env: Record<string, string>, timeout = 30_000) {
+  const wrapped = `$ErrorActionPreference='Stop'; try { ${script} } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }`;
+  const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(wrapped, 'utf16le').toString('base64')];
+  const { stdout } = await execFileAsync('powershell.exe', args, { env: { ...process.env, ...env }, timeout, windowsHide: true }).catch(
+    (e: Error & { stderr?: string }) => {
+      throw new PrinterError(`Printer Windows: ${(e.stderr || e.message).trim()}`);
+    },
+  );
+  return stdout;
+}
+
+/** Render PDF per halaman (WinRT Windows.Data.Pdf) lalu cetak lewat System.Drawing.Printing, tanpa dialog. */
+const WIN_PRINT_PS = `
+Add-Type -AssemblyName System.Runtime.WindowsRuntime, System.Drawing
+$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+$null = [Windows.Data.Pdf.PdfDocument, Windows.Data.Pdf, ContentType = WindowsRuntime]
+$null = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$ext = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
+$script:asOp = $ext | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' } | Select-Object -First 1
+$script:asAct = $ext | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' } | Select-Object -First 1
+function Wait-Op($op, [type]$t) { $task = $script:asOp.MakeGenericMethod($t).Invoke($null, @($op)); $task.Wait(); $task.Result }
+$file = Wait-Op ([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:CETAKIN_FILE)) ([Windows.Storage.StorageFile])
+$script:pdf = Wait-Op ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
+$script:i = 0
+$doc = New-Object System.Drawing.Printing.PrintDocument
+$doc.DocumentName = $env:CETAKIN_TITLE
+if ($env:CETAKIN_PRINTER) { $doc.PrinterSettings.PrinterName = $env:CETAKIN_PRINTER }
+if (-not $doc.PrinterSettings.IsValid) { throw "Printer '$($doc.PrinterSettings.PrinterName)' tidak ditemukan" }
+$doc.DefaultPageSettings.Color = $env:CETAKIN_COLOR -eq '1'
+$doc.PrintController = New-Object System.Drawing.Printing.StandardPrintController
+$doc.add_QueryPageSettings({ param($s, $e)
+  $p = $script:pdf.GetPage($script:i); $e.PageSettings.Landscape = $p.Size.Width -gt $p.Size.Height })
+$doc.add_PrintPage({ param($s, $e)
+  $page = $script:pdf.GetPage($script:i)
+  $opt = New-Object Windows.Data.Pdf.PdfPageRenderOptions
+  $opt.DestinationWidth = [uint32]($page.Size.Width * 200 / 96)
+  $ms = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
+  $script:asAct.Invoke($null, @($page.RenderToStreamAsync($ms, $opt))).Wait()
+  $img = [System.Drawing.Image]::FromStream([System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($ms.GetInputStreamAt(0)))
+  $area = $e.Graphics.VisibleClipBounds
+  $k = [Math]::Min($area.Width / $img.Width, $area.Height / $img.Height)
+  $w = $img.Width * $k; $h = $img.Height * $k
+  $e.Graphics.DrawImage($img, $area.X + ($area.Width - $w) / 2, $area.Y + ($area.Height - $h) / 2, $w, $h)
+  $img.Dispose(); $ms.Dispose()
+  $script:i++
+  $e.HasMorePages = $script:i -lt $script:pdf.PageCount })
+$doc.Print()`;
+
+/** Status printer + job (berdasarkan nama dokumen) dari spooler Windows, sebagai JSON. */
+const WIN_STATUS_PS = `
+$name = $env:CETAKIN_PRINTER
+if (-not $name) { Add-Type -AssemblyName System.Drawing; $name = (New-Object System.Drawing.Printing.PrinterSettings).PrinterName }
+$p = Get-Printer -Name $name
+$j = @(Get-PrintJob -PrinterName $name | Where-Object { $_.DocumentName -eq $env:CETAKIN_TITLE })[0]
+@{ printer = "$($p.PrinterStatus)"; pending = [bool]$j; printed = [int]$j.PagesPrinted; job = "$($j.JobStatus)" } | ConvertTo-Json -Compress`;
+
+/** Urutan penting: status spesifik dicek sebelum "Error" yang umum. */
+const WIN_ERRORS: [string, string][] = [
+  ['Offline', 'Printer offline (cek kabel USB / daya printer)'],
+  ['PaperOut', 'Kertas habis (paper out)'],
+  ['PaperJam', 'Kertas macet'],
+  ['PaperProblem', 'Masalah kertas di printer'],
+  ['NoToner', 'Tinta habis'],
+  ['DoorOpen', 'Penutup printer terbuka'],
+  ['UserIntervention', 'Printer butuh penanganan petugas'],
+  ['NotAvailable', 'Printer tidak tersedia'],
+  ['Paused', 'Printer dijeda di Windows'],
+  ['Blocked', 'Job tertahan di antrean printer'],
+  ['Error', 'Printer error'],
+];
+export function winError(printerStatus: string, jobStatus: string): string | null {
+  const flags = `${printerStatus},${jobStatus}`.split(/[,\s]+/);
+  return WIN_ERRORS.find(([k]) => flags.includes(k))?.[1] ?? null;
+}
+
+/** Windows (PC kiosk dengan printer USB): tanpa aplikasi tambahan, hanya PowerShell bawaan. */
+function windowsSpooler(printer: string | null): Spooler {
+  const status = async (title: string) => {
+    const s = JSON.parse(await powershell(WIN_STATUS_PS, { CETAKIN_PRINTER: printer ?? '', CETAKIN_TITLE: title })) as {
+      printer: string;
+      pending: boolean;
+      printed: number;
+      job: string;
+    };
+    const err = winError(s.printer, s.job);
+    if (err) throw new PrinterError(err);
+    return s;
+  };
+  return {
+    async submit(file, color, title) {
+      await status(title); // printer siap? (cek sebelum job masuk antrean)
+      await powershell(WIN_PRINT_PS, { CETAKIN_FILE: file, CETAKIN_TITLE: title, CETAKIN_PRINTER: printer ?? '', CETAKIN_COLOR: color ? '1' : '0' }, 300_000);
+      return title;
+    },
+    poll: (title) => status(title!),
+  };
+}
+
 export async function sendToPrinter(job: PrintJob) {
-  if (config.printerMode === 'cups') return cupsPrint(job);
+  if (config.printerMode === 'cups') return spoolPrint(job, cupsSpooler(printerName(job.kiosk)));
+  if (config.printerMode === 'windows') return spoolPrint(job, windowsSpooler(printerName(job.kiosk)));
   return mockPrint(job);
 }
 

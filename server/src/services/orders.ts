@@ -6,7 +6,7 @@ import { HttpError, maskPhone, newPrintJobId, nextOrderId } from '../lib/util.js
 import { emitTo, rooms } from '../realtime.js';
 import type { DocumentRow, KioskRow, OrderRow, OrderStatus, PageSelection, SessionRow } from '../types.js';
 import { createQrisCharge } from './payment.js';
-import { checkReady, consumeSupplies, expandSelection, PrinterError, sendToPrinter } from './printer.js';
+import { checkReady, consumeSupplies, DocumentError, expandSelection, PrinterError, sendToPrinter } from './printer.js';
 import { receiptMessage, sendWhatsApp } from './whatsapp.js';
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
@@ -180,6 +180,9 @@ export async function createOrderFromSession(session: SessionRow, selection: Pag
   const bw = clean.filter((s) => s.mode === 'bw').length;
   const color = clean.filter((s) => s.mode === 'color').length;
   if (bw + color === 0) throw new HttpError(400, 'Pilih minimal satu halaman untuk dicetak.');
+  // Jangan tagih dokumen yang tidak bisa dicetak printer sungguhan (DOCX tanpa LibreOffice)
+  const unprintable = config.printerMode === 'mock' ? undefined : docs.find((d) => !d.preview_path && clean.some((s) => s.docId === d.id && s.mode !== 'skip'));
+  if (unprintable) throw new HttpError(400, `Dokumen ${unprintable.original_name} belum bisa dicetak. Kirim ulang dalam format PDF.`);
 
   const q = await calculateQuote(bw, color, { kioskId: session.kiosk_id });
   const id = await nextOrderId();
@@ -342,7 +345,7 @@ async function runPrint(orderId: string, opts: { fromStart?: boolean }) {
     const reason = e instanceof PrinterError ? e.message : 'Kesalahan printer';
     if (!(e instanceof PrinterError)) console.error('[print]', e);
     await setStatus(o.id, 'print_failed', { failure_reason: reason, pages_printed: printed });
-    await run("UPDATE kiosks SET printer_status = 'error', printer_message = ? WHERE id = ?", reason, kiosk.id);
+    if (!(e instanceof DocumentError)) await run("UPDATE kiosks SET printer_status = 'error', printer_message = ? WHERE id = ?", reason, kiosk.id);
     await notifyAdmin('printer', `Gagal cetak #${o.id}`, `${kiosk.name}: ${reason}. Tercetak ${printed}/${allPages.length} halaman.`, o.id, kiosk.id);
   } finally {
     await broadcastKiosk(kiosk.id);

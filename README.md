@@ -35,6 +35,10 @@ npm install
 
 > Uji dari HP: set `PUBLIC_URL=http://<IP-laptop>:5173` di `server/.env`, lalu restart.
 
+> Uji printer sungguhan: set `PRINTER_MODE=windows` (PC Windows) atau `cups` (Linux) di `server/.env`, lalu
+> `npm run printer:test -w server -- 3` (cetak 3 halaman uji ke printer default, progres tampil per halaman).
+> Printer harus terpasang di komputer yang menjalankan server, jadi server di Railway tidak bisa mencetak ke printer USB kiosk.
+
 ## Keamanan
 
 Semua rahasia ada di `server/.env` (di-`.gitignore`, tidak pernah dikirim ke browser). Server **menolak start** bila

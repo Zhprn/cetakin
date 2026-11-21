@@ -56,7 +56,7 @@ const schema = z
     WHATSAPP_PROVIDER: z.enum(['console', 'fonnte']).default('console'),
     FONNTE_TOKEN: z.string().default(''),
 
-    PRINTER_MODE: z.enum(['mock', 'cups']).default('mock'),
+    PRINTER_MODE: z.enum(['mock', 'cups', 'windows']).default('mock'),
     MOCK_PRINT_SECONDS_PER_PAGE: int(1.2),
 
     COMPANY_NAME: z.string().default('PT Cetakin Gralana Prima'),
