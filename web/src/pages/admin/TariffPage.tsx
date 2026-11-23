@@ -1,6 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Modal, SectionTitle, Select, Table, Toggle, useToast } from '../../components/ui';
+import { Badge, Button, Card, Field, Input, Modal, SectionTitle, Select, Table, Toggle, useDialog, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { rupiah, shortDate } from '../../lib/format';
 import type { Kiosk, Promo, Quote, Tariff } from '../../types';
@@ -259,6 +259,7 @@ function PromoModal({ promo, onClose, onSaved }: { promo: Partial<Promo> | null;
   const [f, setF] = useState<Partial<Promo>>({});
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const dialog = useDialog();
   useEffect(() => setF(promo ?? {}), [promo]);
   if (!promo) return null;
   const upd = (p: Partial<Promo>) => setF({ ...f, ...p });
@@ -279,11 +280,17 @@ function PromoModal({ promo, onClose, onSaved }: { promo: Partial<Promo> | null;
     }
   };
   const remove = async () => {
-    if (!f.id || !confirm(`Hapus promo "${f.name}"?`)) return;
-    await api.del(`/admin/tariff/promos/${f.id}`);
-    toast('Promo dihapus');
-    onSaved();
-    onClose();
+    if (!f.id) return;
+    const ok = await dialog.confirm({ title: `Hapus promo "${f.name}"?`, message: 'Promo langsung berhenti berlaku untuk tagihan baru.', confirmLabel: 'Hapus promo', danger: true });
+    if (!ok) return;
+    try {
+      await api.del(`/admin/tariff/promos/${f.id}`);
+      toast('Promo dihapus');
+      onSaved();
+      onClose();
+    } catch (e) {
+      toast((e as Error).message, 'err');
+    }
   };
 
   return (

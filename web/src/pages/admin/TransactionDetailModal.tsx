@@ -1,6 +1,6 @@
 import { MessageCircle, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Button, Modal, Select, StatusBadge, useToast } from '../../components/ui';
+import { Button, Modal, Select, StatusBadge, useDialog, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { dateTime, formatPhone, rupiah } from '../../lib/format';
 import type { Kiosk, Order } from '../../types';
@@ -18,6 +18,7 @@ export function TransactionDetailModal({ orderId, onClose, onChanged }: { orderI
   const [target, setTarget] = useState<number | ''>('');
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const dialog = useDialog();
 
   useEffect(() => {
     if (!orderId) return setD(null);
@@ -126,8 +127,13 @@ export function TransactionDetailModal({ orderId, onClose, onChanged }: { orderI
                   variant="ghost"
                   size="sm"
                   disabled={busy}
-                  onClick={() => {
-                    const note = prompt('Catatan kompensasi (mis. refund Rp 5.500 via DANA):');
+                  onClick={async () => {
+                    const note = await dialog.prompt({
+                      title: `Catat kompensasi #${d.id}`,
+                      message: `Tagihan ${rupiah(d.total)} · tercetak ${d.pagesPrinted}/${d.totalPages} halaman. Catatan tampil di detail transaksi.`,
+                      confirmLabel: 'Simpan catatan',
+                      input: { label: 'Catatan kompensasi / refund', placeholder: 'mis. refund Rp 5.500 via DANA', maxLength: 300 },
+                    });
                     if (note) void act(() => api.post(`/admin/transactions/${d.id}/resolve`, { note }), 'Kompensasi dicatat');
                   }}
                 >

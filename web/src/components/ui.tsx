@@ -1,9 +1,9 @@
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { createContext, useCallback, useContext, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import type { OrderStatus } from '../types';
 
 // ------------------------------------------------------------------ Button
-type BtnVariant = 'primary' | 'outline' | 'ghost' | 'danger' | 'subtle';
+type BtnVariant = 'primary' | 'outline' | 'ghost' | 'danger' | 'destructive' | 'subtle';
 export function Button({
   variant = 'primary',
   size = 'md',
@@ -16,6 +16,7 @@ export function Button({
     outline: 'border border-line bg-white text-ink hover:bg-slate-50 disabled:text-slate-400',
     ghost: 'text-brand-700 hover:bg-brand-50',
     danger: 'border border-red-200 bg-white text-red-600 hover:bg-red-50',
+    destructive: 'bg-red-600 text-white hover:bg-red-700 disabled:bg-slate-300',
     subtle: 'bg-brand-50 text-brand-700 hover:bg-brand-100',
   };
   const s = size === 'sm' ? 'h-8 px-3 text-[0.8125rem] rounded-lg' : 'h-10 px-4 text-sm rounded-xl';
@@ -191,9 +192,14 @@ export function Pagination({ page, pageSize, total, onPage }: { page: number; pa
 
 // ------------------------------------------------------------------ Modal
 export function Modal({ open, onClose, title, sub, children, width = 586 }: { open: boolean; onClose: () => void; title: ReactNode; sub?: ReactNode; children: ReactNode; width?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const esc = (e: KeyboardEvent) => {
+      // Modal bertumpuk (mis. konfirmasi di atas detail): Esc hanya menutup yang paling atas
+      const stack = document.querySelectorAll('[role="dialog"]');
+      if (e.key === 'Escape' && stack[stack.length - 1] === ref.current) onClose();
+    };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, [open, onClose]);
@@ -201,6 +207,7 @@ export function Modal({ open, onClose, title, sub, children, width = 586 }: { op
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div
+        ref={ref}
         className="scrollbar-thin max-h-[92vh] w-full overflow-y-auto rounded-3xl bg-white p-7 shadow-2xl"
         style={{ maxWidth: `${width / 16}rem` }}
         onMouseDown={(e) => e.stopPropagation()}
@@ -248,6 +255,98 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         ))}
       </div>
     </ToastCtx.Provider>
+  );
+}
+
+// ------------------------------------------------------------------ Dialog (pengganti confirm()/prompt() bawaan browser)
+interface DialogOpts {
+  title: string;
+  message?: ReactNode;
+  confirmLabel?: string;
+  /** Tombol konfirmasi merah untuk aksi yang merusak / tidak bisa dibatalkan */
+  danger?: boolean;
+  /** Diisi = dialog meminta input (pengganti prompt()) */
+  input?: {
+    label: string;
+    type?: 'text' | 'number';
+    placeholder?: string;
+    maxLength?: number;
+    /** Teks bantuan di bawah input, bisa berubah mengikuti isian */
+    hint?: (value: string) => ReactNode;
+    /** Pesan error, atau null bila valid */
+    validate?: (value: string) => string | null;
+  };
+}
+const DialogCtx = createContext<(o: DialogOpts) => Promise<string | null>>(async () => null);
+
+/** `await confirm({...})` → true/false, `await prompt({...})` → teks atau null bila dibatalkan. */
+export function useDialog() {
+  const ask = useContext(DialogCtx);
+  return { confirm: (o: Omit<DialogOpts, 'input'>) => ask(o).then((v) => v !== null), prompt: (o: DialogOpts & { input: NonNullable<DialogOpts['input']> }) => ask(o) };
+}
+
+export function DialogProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<{ opts: DialogOpts; resolve: (v: string | null) => void } | null>(null);
+  const [value, setValue] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const ask = useCallback(
+    (opts: DialogOpts) =>
+      new Promise<string | null>((resolve) => {
+        setValue('');
+        setError(null);
+        setState({ opts, resolve });
+      }),
+    [],
+  );
+  const close = (v: string | null) => {
+    state?.resolve(v);
+    setState(null);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const input = state?.opts.input;
+    const v = value.trim();
+    const err = input ? (input.validate?.(v) ?? (v ? null : 'Wajib diisi')) : null;
+    if (err) return setError(err);
+    close(input ? v : '');
+  };
+  const o = state?.opts;
+  return (
+    <DialogCtx.Provider value={ask}>
+      {children}
+      {o && (
+        <Modal open onClose={() => close(null)} title={o.title} sub={o.message} width={460}>
+          <form onSubmit={submit} className="space-y-6">
+            {o.input && (
+              <Field label={o.input.label} hint={error ? <span className="font-semibold text-red-600">{error}</span> : o.input.hint?.(value)}>
+                <Input
+                  autoFocus
+                  type={o.input.type ?? 'text'}
+                  inputMode={o.input.type === 'number' ? 'numeric' : undefined}
+                  maxLength={o.input.maxLength}
+                  placeholder={o.input.placeholder}
+                  value={value}
+                  aria-invalid={!!error}
+                  className={error ? 'border-red-400 focus:border-red-400 focus:ring-red-100' : ''}
+                  onChange={(e) => {
+                    setValue(e.target.value);
+                    setError(null);
+                  }}
+                />
+              </Field>
+            )}
+            <div className="flex justify-end gap-3">
+              <Button type="button" variant="outline" onClick={() => close(null)}>
+                Batal
+              </Button>
+              <Button type="submit" variant={o.danger ? 'destructive' : 'primary'} autoFocus={!o.input}>
+                {o.confirmLabel ?? 'Lanjutkan'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </DialogCtx.Provider>
   );
 }
 

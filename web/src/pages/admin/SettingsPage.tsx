@@ -1,7 +1,7 @@
 import { Copy, ExternalLink, KeyRound, Plus } from 'lucide-react';
 import { PASSWORD_HINT, passwordValid } from './ChangePassword';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Meter, Modal, SectionTitle, Select, Table, Toggle, useToast } from '../../components/ui';
+import { Badge, Button, Card, Field, Input, Meter, Modal, SectionTitle, Select, Table, Toggle, useDialog, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { relativeDay, time } from '../../lib/format';
@@ -31,6 +31,7 @@ export default function SettingsPage() {
   const [pairing, setPairing] = useState<{ code: string; key: string } | null>(null);
   const [auditLog, setAuditLog] = useState<{ id: number; email: string | null; action: string; target: string | null; ip: string | null; createdAt: string }[]>([]);
   const toast = useToast();
+  const dialog = useDialog();
 
   const load = useCallback(() => {
     api.get<AdminUser[]>('/admin/users').then(setUsers).catch(() => {});
@@ -40,7 +41,16 @@ export default function SettingsPage() {
   useEffect(load, [load]);
 
   const pairKiosk = async (k: Kiosk) => {
-    if (k.paired && !confirm(`Buat kunci baru untuk ${k.name}? Layar kiosk yang sedang terpasang akan terputus.`)) return;
+    if (
+      k.paired &&
+      !(await dialog.confirm({
+        title: `Ganti kunci ${k.name}?`,
+        message: 'Layar kiosk yang sedang terpasang akan langsung terputus dan harus dipasangkan ulang dengan link baru.',
+        confirmLabel: 'Ganti kunci',
+        danger: true,
+      }))
+    )
+      return;
     try {
       setPairing(await api.post<{ code: string; key: string }>(`/admin/kiosks/${k.id}/device-key`));
       load();
@@ -194,12 +204,21 @@ export default function SettingsPage() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      const raw = prompt(`Tambah berapa lembar kertas ke ${k.name}? (sisa sekarang ${k.paperSheets})`);
-                      if (raw === null) return;
-                      const n = Number(raw);
-                      if (!Number.isInteger(n) || n < 1 || n > 10000) return toast('Isi jumlah lembar 1–10000', 'err');
-                      void maintenance(k, { addPaper: n }, `Kertas +${n} lembar (total ${k.paperSheets + n})`);
+                    onClick={async () => {
+                      const valid = (v: string) => /^\d+$/.test(v) && +v >= 1 && +v <= 10000;
+                      const raw = await dialog.prompt({
+                        title: `Tambah kertas · ${k.name}`,
+                        message: `Sisa sekarang ${k.paperSheets} lembar. Hitung lembar yang dimasukkan ke tray printer.`,
+                        confirmLabel: 'Tambah kertas',
+                        input: {
+                          label: 'Jumlah lembar ditambahkan',
+                          type: 'number',
+                          placeholder: 'mis. 300',
+                          validate: (v) => (valid(v) ? null : 'Isi angka 1–10000'),
+                          hint: (v) => (valid(v) ? `Setelah ditambah: ${k.paperSheets + +v}/${k.paperSheets + +v} lembar` : 'Kapasitas akan disamakan dengan total kertas setelah ditambah'),
+                        },
+                      });
+                      if (raw) void maintenance(k, { addPaper: +raw }, `Kertas +${raw} lembar (total ${k.paperSheets + +raw})`);
                     }}
                   >
                     Tambah kertas

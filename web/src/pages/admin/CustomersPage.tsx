@@ -1,7 +1,7 @@
 import { Ban, Download, Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Badge, Button, Card, Field, Input, Modal, Pagination, SectionTitle, Select, StatCard, StatusBadge, Table, useToast } from '../../components/ui';
+import { Badge, Button, Card, Field, Input, Modal, Pagination, SectionTitle, Select, StatCard, StatusBadge, Table, useDialog, useToast } from '../../components/ui';
 import { api, download } from '../../lib/api';
 import { formatPhone, num, relativeDay, rupiah, shortDate } from '../../lib/format';
 import type { Customer, Kiosk, Order } from '../../types';
@@ -145,6 +145,7 @@ function CustomerDetailModal({ phone, onClose, onChanged }: { phone: string | nu
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const toast = useToast();
+  const dialog = useDialog();
 
   useEffect(() => {
     if (!phone) return setD(null);
@@ -230,8 +231,16 @@ function CustomerDetailModal({ phone, onClose, onChanged }: { phone: string | nu
               variant="danger"
               className="flex-1"
               disabled={saving}
-              onClick={() => {
-                if (d.blocked || confirm(`Blokir nomor ${formatPhone(d.phone)}? Nomor ini tidak bisa memulai sesi cetak di kiosk.`))
+              onClick={async () => {
+                if (
+                  d.blocked ||
+                  (await dialog.confirm({
+                    title: `Blokir nomor ${formatPhone(d.phone)}?`,
+                    message: 'Nomor ini tidak bisa memulai sesi cetak di kiosk mana pun sampai blokirnya dibuka.',
+                    confirmLabel: 'Blokir nomor',
+                    danger: true,
+                  }))
+                )
                   void patch({ blocked: !d.blocked }, d.blocked ? 'Blokir dibuka' : 'Nomor diblokir');
               }}
             >
