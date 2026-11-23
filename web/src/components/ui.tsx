@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { OrderStatus } from '../types';
 
 // ------------------------------------------------------------------ Button
-type BtnVariant = 'primary' | 'outline' | 'ghost' | 'danger' | 'destructive' | 'subtle';
+type BtnVariant = 'primary' | 'outline' | 'ghost' | 'danger' | 'subtle';
 export function Button({
   variant = 'primary',
   size = 'md',
@@ -16,7 +16,6 @@ export function Button({
     outline: 'border border-line bg-white text-ink hover:bg-slate-50 disabled:text-slate-400',
     ghost: 'text-brand-700 hover:bg-brand-50',
     danger: 'border border-red-200 bg-white text-red-600 hover:bg-red-50',
-    destructive: 'bg-red-600 text-white hover:bg-red-700 disabled:bg-slate-300',
     subtle: 'bg-brand-50 text-brand-700 hover:bg-brand-100',
   };
   const s = size === 'sm' ? 'h-8 px-3 text-[0.8125rem] rounded-lg' : 'h-10 px-4 text-sm rounded-xl';
@@ -191,7 +190,8 @@ export function Pagination({ page, pageSize, total, onPage }: { page: number; pa
 }
 
 // ------------------------------------------------------------------ Modal
-export function Modal({ open, onClose, title, sub, children, width = 586 }: { open: boolean; onClose: () => void; title: ReactNode; sub?: ReactNode; children: ReactNode; width?: number }) {
+/** Satu gaya untuk semua modal: lebar sama, tombol aksi di `footer` (kanan bawah, Batal dulu lalu aksi utama). */
+export function Modal({ open, onClose, title, sub, children, footer }: { open: boolean; onClose: () => void; title: ReactNode; sub?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -208,8 +208,7 @@ export function Modal({ open, onClose, title, sub, children, width = 586 }: { op
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div
         ref={ref}
-        className="scrollbar-thin max-h-[92vh] w-full overflow-y-auto rounded-3xl bg-white p-7 shadow-2xl"
-        style={{ maxWidth: `${width / 16}rem` }}
+        className="scrollbar-thin max-h-[92vh] w-full max-w-[36.625rem] overflow-y-auto rounded-3xl bg-white p-7 shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal
@@ -224,6 +223,7 @@ export function Modal({ open, onClose, title, sub, children, width = 586 }: { op
           </button>
         </div>
         <div className="mt-5">{children}</div>
+        {footer && <div className="mt-6 flex items-center justify-end gap-3">{footer}</div>}
       </div>
     </div>
   );
@@ -263,8 +263,6 @@ interface DialogOpts {
   title: string;
   message?: ReactNode;
   confirmLabel?: string;
-  /** Tombol konfirmasi merah untuk aksi yang merusak / tidak bisa dibatalkan */
-  danger?: boolean;
   /** Diisi = dialog meminta input (pengganti prompt()) */
   input?: {
     label: string;
@@ -315,8 +313,23 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     <DialogCtx.Provider value={ask}>
       {children}
       {o && (
-        <Modal open onClose={() => close(null)} title={o.title} sub={o.message} width={460}>
-          <form onSubmit={submit} className="space-y-6">
+        <Modal
+          open
+          onClose={() => close(null)}
+          title={o.title}
+          sub={o.message}
+          footer={
+            <>
+              <Button type="button" variant="outline" onClick={() => close(null)}>
+                Batal
+              </Button>
+              <Button type="submit" form="app-dialog" autoFocus={!o.input}>
+                {o.confirmLabel ?? 'Lanjutkan'}
+              </Button>
+            </>
+          }
+        >
+          <form id="app-dialog" onSubmit={submit}>
             {o.input && (
               <Field label={o.input.label} hint={error ? <span className="font-semibold text-red-600">{error}</span> : o.input.hint?.(value)}>
                 <Input
@@ -335,14 +348,6 @@ export function DialogProvider({ children }: { children: ReactNode }) {
                 />
               </Field>
             )}
-            <div className="flex justify-end gap-3">
-              <Button type="button" variant="outline" onClick={() => close(null)}>
-                Batal
-              </Button>
-              <Button type="submit" variant={o.danger ? 'destructive' : 'primary'} autoFocus={!o.input}>
-                {o.confirmLabel ?? 'Lanjutkan'}
-              </Button>
-            </div>
           </form>
         </Modal>
       )}

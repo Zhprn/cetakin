@@ -174,7 +174,39 @@ function CustomerDetailModal({ phone, onClose, onChanged }: { phone: string | nu
   };
 
   return (
-    <Modal open={!!phone} onClose={onClose} title={`Detail pelanggan ${d ? formatPhone(d.phone) : ''}`} sub={d && <Badge tone={SEG_TONE[d.segment]}>{d.blocked ? 'Diblokir' : d.segmentLabel}</Badge>} width={566}>
+    <Modal
+      open={!!phone}
+      onClose={onClose}
+      title={`Detail pelanggan ${d ? formatPhone(d.phone) : ''}`}
+      sub={d && <Badge tone={SEG_TONE[d.segment]}>{d.blocked ? 'Diblokir' : d.segmentLabel}</Badge>}
+      footer={
+        d && (
+          <>
+            <Button
+              variant="danger"
+              className="mr-auto"
+              disabled={saving}
+              onClick={async () => {
+                if (
+                  d.blocked ||
+                  (await dialog.confirm({
+                    title: `Blokir nomor ${formatPhone(d.phone)}?`,
+                    message: 'Nomor ini tidak bisa memulai sesi cetak di kiosk mana pun sampai blokirnya dibuka.',
+                    confirmLabel: 'Blokir nomor',
+                  }))
+                )
+                  void patch({ blocked: !d.blocked }, d.blocked ? 'Blokir dibuka' : 'Nomor diblokir');
+              }}
+            >
+              <Ban className="h-4 w-4" /> {d.blocked ? 'Buka Blokir' : 'Blokir Nomor'}
+            </Button>
+            <Link to={`/admin/transaksi?q=${d.phone}`}>
+              <Button variant="outline">Lihat Semua Transaksi</Button>
+            </Link>
+          </>
+        )
+      }
+    >
       {!d ? (
         <p className="text-sm text-muted">Memuat…</p>
       ) : (
@@ -221,32 +253,6 @@ function CustomerDetailModal({ phone, onClose, onChanged }: { phone: string | nu
               className="w-full rounded-xl border border-line p-3 text-sm outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
             />
           </Field>
-          <div className="flex gap-3">
-            <Link to={`/admin/transaksi?q=${d.phone}`} className="flex-1">
-              <Button variant="outline" className="w-full">
-                Lihat Semua Transaksi
-              </Button>
-            </Link>
-            <Button
-              variant="danger"
-              className="flex-1"
-              disabled={saving}
-              onClick={async () => {
-                if (
-                  d.blocked ||
-                  (await dialog.confirm({
-                    title: `Blokir nomor ${formatPhone(d.phone)}?`,
-                    message: 'Nomor ini tidak bisa memulai sesi cetak di kiosk mana pun sampai blokirnya dibuka.',
-                    confirmLabel: 'Blokir nomor',
-                    danger: true,
-                  }))
-                )
-                  void patch({ blocked: !d.blocked }, d.blocked ? 'Blokir dibuka' : 'Nomor diblokir');
-              }}
-            >
-              <Ban className="h-4 w-4" /> {d.blocked ? 'Buka Blokir' : 'Blokir Nomor'}
-            </Button>
-          </div>
         </div>
       )}
     </Modal>

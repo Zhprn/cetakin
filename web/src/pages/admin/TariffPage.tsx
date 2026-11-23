@@ -281,7 +281,7 @@ function PromoModal({ promo, onClose, onSaved }: { promo: Partial<Promo> | null;
   };
   const remove = async () => {
     if (!f.id) return;
-    const ok = await dialog.confirm({ title: `Hapus promo "${f.name}"?`, message: 'Promo langsung berhenti berlaku untuk tagihan baru.', confirmLabel: 'Hapus promo', danger: true });
+    const ok = await dialog.confirm({ title: `Hapus promo "${f.name}"?`, message: 'Promo langsung berhenti berlaku untuk tagihan baru.', confirmLabel: 'Hapus promo' });
     if (!ok) return;
     try {
       await api.del(`/admin/tariff/promos/${f.id}`);
@@ -294,7 +294,27 @@ function PromoModal({ promo, onClose, onSaved }: { promo: Partial<Promo> | null;
   };
 
   return (
-    <Modal open onClose={onClose} title={f.id ? 'Detail promo' : 'Tambah promo'}>
+    <Modal
+      open
+      onClose={onClose}
+      title={f.id ? 'Ubah promo' : 'Tambah promo'}
+      sub="Potongan otomatis untuk tagihan di hari, jam, dan tanggal yang dipilih."
+      footer={
+        <>
+          {f.id && (
+            <Button variant="danger" className="mr-auto" onClick={remove}>
+              <Trash2 className="h-4 w-4" /> Hapus
+            </Button>
+          )}
+          <Button variant="outline" onClick={onClose}>
+            Batal
+          </Button>
+          <Button onClick={save} disabled={busy || !f.name}>
+            {f.id ? 'Simpan perubahan' : 'Tambah promo'}
+          </Button>
+        </>
+      }
+    >
       <div className="grid grid-cols-2 gap-4">
         <Field label="Nama" className="col-span-2">
           <Input value={f.name ?? ''} onChange={(e) => upd({ name: e.target.value })} placeholder="Happy hour pagi" />
@@ -346,23 +366,6 @@ function PromoModal({ promo, onClose, onSaved }: { promo: Partial<Promo> | null;
         </Field>
         <div className="col-span-2">
           <Toggle checked={!!f.enabled} onChange={(enabled) => upd({ enabled })} label="Promo aktif" />
-        </div>
-      </div>
-      <div className="mt-6 flex justify-between">
-        {f.id ? (
-          <Button variant="danger" onClick={remove}>
-            <Trash2 className="h-4 w-4" /> Hapus
-          </Button>
-        ) : (
-          <span />
-        )}
-        <div className="flex gap-3">
-          <Button variant="outline" onClick={onClose}>
-            Batal
-          </Button>
-          <Button onClick={save} disabled={busy || !f.name}>
-            Simpan
-          </Button>
         </div>
       </div>
     </Modal>

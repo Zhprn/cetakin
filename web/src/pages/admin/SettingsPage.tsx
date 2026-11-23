@@ -1,6 +1,6 @@
 import { Copy, ExternalLink, KeyRound, Plus } from 'lucide-react';
 import { PASSWORD_HINT, passwordValid } from './ChangePassword';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Badge, Button, Card, Field, Input, Meter, Modal, SectionTitle, Select, Table, Toggle, useDialog, useToast } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -25,7 +25,8 @@ export default function SettingsPage() {
   const { user: me } = useAuth();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [kiosks, setKiosks] = useState<Kiosk[]>([]);
-  const [form, setForm] = useState<UserForm>(EMPTY);
+  /** null = modal user tertutup */
+  const [form, setForm] = useState<UserForm | null>(null);
   const [busy, setBusy] = useState(false);
   const [kioskEdit, setKioskEdit] = useState<Partial<Kiosk> | null>(null);
   const [pairing, setPairing] = useState<{ code: string; key: string } | null>(null);
@@ -47,7 +48,6 @@ export default function SettingsPage() {
         title: `Ganti kunci ${k.name}?`,
         message: 'Layar kiosk yang sedang terpasang akan langsung terputus dan harus dipasangkan ulang dengan link baru.',
         confirmLabel: 'Ganti kunci',
-        danger: true,
       }))
     )
       return;
@@ -59,14 +59,17 @@ export default function SettingsPage() {
     }
   };
 
-  const save = async () => {
+  const formValid = !!form && !!form.name && !!form.email && (form.id ? !form.password || passwordValid(form.password) : passwordValid(form.password));
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!form || !formValid) return;
     setBusy(true);
     try {
       const body = { ...form, password: form.password || undefined };
       if (form.id) await api.put(`/admin/users/${form.id}`, body);
       else await api.post('/admin/users', body);
       toast(form.id ? 'User diperbarui' : 'User ditambahkan');
-      setForm(EMPTY);
+      setForm(null);
       load();
     } catch (e) {
       toast((e as Error).message, 'err');
@@ -128,10 +131,24 @@ export default function SettingsPage() {
         </p>
       </Card>
 
-      <div className="grid grid-cols-[537px_1fr] gap-5">
-        <Card className="p-6">
-          <h2 className="font-bold">{form.id ? `Ubah user ${form.name}` : 'Tambah user admin'}</h2>
-          <div className="mt-4 grid grid-cols-2 gap-4">
+      {form && (
+        <Modal
+          open
+          onClose={() => setForm(null)}
+          title={form.id ? `Ubah user ${form.name}` : 'Tambah user admin'}
+          sub={form.id ? 'Kosongkan password bila tidak ingin mereset.' : 'User baru login dengan password sementara di bawah.'}
+          footer={
+            <>
+              <Button type="button" variant="outline" onClick={() => setForm(null)}>
+                Batal
+              </Button>
+              <Button type="submit" form="user-form" disabled={busy || !formValid}>
+                {form.id ? 'Simpan perubahan' : 'Tambah user'}
+              </Button>
+            </>
+          }
+        >
+          <form id="user-form" onSubmit={save} className="grid grid-cols-2 gap-4">
             <Field label="Nama" className="col-span-2">
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Siti Rahma" />
             </Field>
@@ -164,94 +181,86 @@ export default function SettingsPage() {
               <Toggle checked={form.mustChangePassword} onChange={(v) => setForm({ ...form, mustChangePassword: v })} label="User wajib ganti password saat login pertama" />
               <Toggle checked={form.active} onChange={(v) => setForm({ ...form, active: v })} label="Akun aktif" />
             </div>
-          </div>
-          <div className="mt-6 flex justify-end gap-3">
-            <Button variant="outline" onClick={() => setForm(EMPTY)}>
-              Batal
-            </Button>
-            <Button onClick={save} disabled={busy || !form.name || !form.email || (!form.id && !passwordValid(form.password)) || (!!form.password && !passwordValid(form.password))}>
-              Simpan User
-            </Button>
-          </div>
-        </Card>
+          </form>
+        </Modal>
+      )}
 
-        <Card className="p-6">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold">Kiosk &amp; printer</h2>
-            <Button variant="subtle" size="sm" onClick={() => setKioskEdit({ code: '', letter: '', name: '', location: '', theme: 'light', active: true })}>
-              <Plus className="h-4 w-4" /> Kiosk
-            </Button>
-          </div>
-          <ul className="mt-4 space-y-3">
-            {kiosks.map((k) => (
-              <li key={k.id} className="rounded-xl border border-line p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-bold">{k.name}</p>
-                    <p className="text-xs text-muted">
-                      {k.code} · {k.paired ? 'perangkat terpasang' : <span className="font-semibold text-amber-600">belum dipasangkan</span>}
-                    </p>
-                  </div>
-                  <PrinterStatus k={k} />
+      <Card className="p-6">
+        <div className="flex items-center justify-between">
+          <h2 className="font-bold">Kiosk &amp; printer</h2>
+          <Button variant="subtle" size="sm" onClick={() => setKioskEdit({ code: '', letter: '', name: '', location: '', theme: 'light', active: true })}>
+            <Plus className="h-4 w-4" /> Kiosk
+          </Button>
+        </div>
+        <ul className="mt-4 grid gap-3 xl:grid-cols-2">
+          {kiosks.map((k) => (
+            <li key={k.id} className="rounded-xl border border-line p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-bold">{k.name}</p>
+                  <p className="text-xs text-muted">
+                    {k.code} · {k.paired ? 'perangkat terpasang' : <span className="font-semibold text-amber-600">belum dipasangkan</span>}
+                  </p>
                 </div>
-                <div className="mt-3 grid grid-cols-3 gap-3 text-xs text-muted">
-                  <Supply label={`Kertas ${k.paperSheets}/${k.paperCapacity}`} value={k.paperPct} />
-                  <Supply label={`Tinta hitam ${k.inkBlackPct}%`} value={k.inkBlackPct} />
-                  <Supply label={`Tinta warna ${k.inkColorPct}%`} value={k.inkColorPct} />
-                </div>
-                {k.printerMessage && <p className="mt-2 text-xs text-red-600">{k.printerMessage}</p>}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      const valid = (v: string) => /^\d+$/.test(v) && +v >= 1 && +v <= 10000;
-                      const raw = await dialog.prompt({
-                        title: `Tambah kertas · ${k.name}`,
-                        message: `Sisa sekarang ${k.paperSheets} lembar. Hitung lembar yang dimasukkan ke tray printer.`,
-                        confirmLabel: 'Tambah kertas',
-                        input: {
-                          label: 'Jumlah lembar ditambahkan',
-                          type: 'number',
-                          placeholder: 'mis. 300',
-                          validate: (v) => (valid(v) ? null : 'Isi angka 1–10000'),
-                          hint: (v) => (valid(v) ? `Setelah ditambah: ${k.paperSheets + +v}/${k.paperSheets + +v} lembar` : 'Kapasitas akan disamakan dengan total kertas setelah ditambah'),
-                        },
-                      });
-                      if (raw) void maintenance(k, { addPaper: +raw }, `Kertas +${raw} lembar (total ${k.paperSheets + +raw})`);
-                    }}
-                  >
-                    Tambah kertas
+                <PrinterStatus k={k} />
+              </div>
+              <div className="mt-3 grid grid-cols-3 gap-3 text-xs text-muted">
+                <Supply label={`Kertas ${k.paperSheets}/${k.paperCapacity}`} value={k.paperPct} />
+                <Supply label={`Tinta hitam ${k.inkBlackPct}%`} value={k.inkBlackPct} />
+                <Supply label={`Tinta warna ${k.inkColorPct}%`} value={k.inkColorPct} />
+              </div>
+              {k.printerMessage && <p className="mt-2 text-xs text-red-600">{k.printerMessage}</p>}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    const valid = (v: string) => /^\d+$/.test(v) && +v >= 1 && +v <= 10000;
+                    const raw = await dialog.prompt({
+                      title: `Tambah kertas · ${k.name}`,
+                      message: `Sisa sekarang ${k.paperSheets} lembar. Hitung lembar yang dimasukkan ke tray printer.`,
+                      confirmLabel: 'Tambah kertas',
+                      input: {
+                        label: 'Jumlah lembar ditambahkan',
+                        type: 'number',
+                        placeholder: 'mis. 300',
+                        validate: (v) => (valid(v) ? null : 'Isi angka 1–10000'),
+                        hint: (v) => (valid(v) ? `Setelah ditambah: ${k.paperSheets + +v}/${k.paperSheets + +v} lembar` : 'Kapasitas akan disamakan dengan total kertas setelah ditambah'),
+                      },
+                    });
+                    if (raw) void maintenance(k, { addPaper: +raw }, `Kertas +${raw} lembar (total ${k.paperSheets + +raw})`);
+                  }}
+                >
+                  Tambah kertas
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => maintenance(k, { refillBlack: true, refillColor: true }, 'Tinta diisi penuh')}>
+                  Isi tinta
+                </Button>
+                {k.printerStatus !== 'online' ? (
+                  <Button size="sm" onClick={() => maintenance(k, { status: 'online' }, 'Printer online, antrean dilanjutkan')}>
+                    Recovery / Online
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => maintenance(k, { refillBlack: true, refillColor: true }, 'Tinta diisi penuh')}>
-                    Isi tinta
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => maintenance(k, { status: 'paused' }, 'Printer dijeda')}>
+                    Jeda
                   </Button>
-                  {k.printerStatus !== 'online' ? (
-                    <Button size="sm" onClick={() => maintenance(k, { status: 'online' }, 'Printer online, antrean dilanjutkan')}>
-                      Recovery / Online
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={() => maintenance(k, { status: 'paused' }, 'Printer dijeda')}>
-                      Jeda
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" onClick={() => setKioskEdit(k)}>
-                    Ubah
+                )}
+                <Button size="sm" variant="ghost" onClick={() => setKioskEdit(k)}>
+                  Ubah
+                </Button>
+                <Button size="sm" variant={k.paired ? 'ghost' : 'primary'} onClick={() => pairKiosk(k)}>
+                  <KeyRound className="h-3.5 w-3.5" /> {k.paired ? 'Ganti kunci' : 'Pasangkan'}
+                </Button>
+                <a href="/" target="_blank" rel="noreferrer">
+                  <Button size="sm" variant="ghost">
+                    Buka layar <ExternalLink className="h-3.5 w-3.5" />
                   </Button>
-                  <Button size="sm" variant={k.paired ? 'ghost' : 'primary'} onClick={() => pairKiosk(k)}>
-                    <KeyRound className="h-3.5 w-3.5" /> {k.paired ? 'Ganti kunci' : 'Pasangkan'}
-                  </Button>
-                  <a href="/" target="_blank" rel="noreferrer">
-                    <Button size="sm" variant="ghost">
-                      Buka layar <ExternalLink className="h-3.5 w-3.5" />
-                    </Button>
-                  </a>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </div>
+                </a>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
 
       <Card>
         <h2 className="p-5 font-bold">Log aktivitas admin</h2>
@@ -269,7 +278,13 @@ export default function SettingsPage() {
       </Card>
 
       <KioskModal kiosk={kioskEdit} onClose={() => setKioskEdit(null)} onSaved={load} />
-      <Modal open={!!pairing} onClose={() => setPairing(null)} title={`Kunci perangkat ${pairing?.code ?? ''}`} sub="Kunci hanya ditampilkan sekali. Simpan atau langsung buka link di layar kiosk.">
+      <Modal
+        open={!!pairing}
+        onClose={() => setPairing(null)}
+        title={`Kunci perangkat ${pairing?.code ?? ''}`}
+        sub="Kunci hanya ditampilkan sekali. Simpan atau langsung buka link di layar kiosk."
+        footer={<Button onClick={() => setPairing(null)}>Selesai</Button>}
+      >
         {pairing && <PairingInfo code={pairing.code} secret={pairing.key} />}
       </Modal>
     </div>
@@ -317,7 +332,10 @@ function KioskModal({ kiosk, onClose, onSaved }: { kiosk: Partial<Kiosk> | null;
   const toast = useToast();
   useEffect(() => setF(kiosk ?? {}), [kiosk]);
   if (!kiosk) return null;
-  const save = async () => {
+  const valid = !!f.code && !!f.letter && !!f.name;
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!valid) return;
     try {
       const body = { code: f.code, letter: f.letter, name: f.name, location: f.location ?? '', theme: 'light', active: f.active ?? true };
       if (f.id) await api.put(`/admin/kiosks/${f.id}`, body);
@@ -330,8 +348,23 @@ function KioskModal({ kiosk, onClose, onSaved }: { kiosk: Partial<Kiosk> | null;
     }
   };
   return (
-    <Modal open onClose={onClose} title={f.id ? `Ubah ${f.name}` : 'Tambah kiosk'}>
-      <div className="grid grid-cols-2 gap-4">
+    <Modal
+      open
+      onClose={onClose}
+      title={f.id ? `Ubah ${f.name}` : 'Tambah kiosk'}
+      sub={f.id ? `${f.code} · kertas ${f.paperSheets}/${f.paperCapacity} lembar` : 'Kiosk baru mulai dengan kertas 0 lembar. Isi lewat tombol Tambah kertas.'}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Batal
+          </Button>
+          <Button type="submit" form="kiosk-form" disabled={!valid}>
+            {f.id ? 'Simpan perubahan' : 'Tambah kiosk'}
+          </Button>
+        </>
+      }
+    >
+      <form id="kiosk-form" onSubmit={save} className="grid grid-cols-2 gap-4">
         <Field label="Kode kiosk" hint="Dipakai di URL layar kiosk, mis. CTK-A01">
           <Input value={f.code ?? ''} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} />
         </Field>
@@ -347,15 +380,7 @@ function KioskModal({ kiosk, onClose, onSaved }: { kiosk: Partial<Kiosk> | null;
         <div className="col-span-2">
           <Toggle checked={f.active ?? true} onChange={(active) => setF({ ...f, active })} label="Kiosk aktif" />
         </div>
-      </div>
-      <div className="mt-6 flex justify-end gap-3">
-        <Button variant="outline" onClick={onClose}>
-          Batal
-        </Button>
-        <Button onClick={save} disabled={!f.code || !f.letter || !f.name}>
-          Simpan
-        </Button>
-      </div>
+      </form>
     </Modal>
   );
 }
