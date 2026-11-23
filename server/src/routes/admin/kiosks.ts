@@ -21,7 +21,6 @@ const kioskSchema = z.object({
   name: z.string().trim().min(1).max(60),
   location: z.string().max(120).default(''),
   theme: z.enum(['dark', 'light']),
-  paperCapacity: z.number().int().min(1).max(10000).default(500),
   active: z.boolean().default(true),
 });
 
@@ -29,14 +28,13 @@ kiosksRouter.post('/', requireSuperAdmin, async (req, res) => {
   const k = kioskSchema.parse(req.body);
   if (await one('SELECT id FROM kiosks WHERE code = ?', k.code)) throw new HttpError(409, 'Kode kiosk sudah dipakai');
   const r = await run(
-    'INSERT INTO kiosks(code, letter, name, location, theme, paper_capacity, paper_sheets, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+    // Kertas mulai 0/0; terisi saat petugas pertama kali "Tambah kertas"
+    'INSERT INTO kiosks(code, letter, name, location, theme, paper_capacity, paper_sheets, active) VALUES (?, ?, ?, ?, ?, 0, 0, ?) RETURNING id',
     k.code,
     k.letter.toUpperCase(),
     k.name,
     k.location,
     k.theme,
-    k.paperCapacity,
-    k.paperCapacity,
     k.active,
   );
   await audit(req, 'kiosk_create', k.code);
@@ -48,13 +46,12 @@ kiosksRouter.put('/:id', requireSuperAdmin, async (req, res) => {
   const k = kioskSchema.parse(req.body);
   if (await one('SELECT id FROM kiosks WHERE code = ? AND id != ?', k.code, id)) throw new HttpError(409, 'Kode kiosk sudah dipakai');
   const r = await run(
-    'UPDATE kiosks SET code = ?, letter = ?, name = ?, location = ?, theme = ?, paper_capacity = ?, active = ? WHERE id = ?',
+    'UPDATE kiosks SET code = ?, letter = ?, name = ?, location = ?, theme = ?, active = ? WHERE id = ?',
     k.code,
     k.letter.toUpperCase(),
     k.name,
     k.location,
     k.theme,
-    k.paperCapacity,
     k.active,
     id,
   );
@@ -85,7 +82,7 @@ kiosksRouter.post('/:id/maintenance', async (req, res) => {
   if (scope !== null && scope !== id) throw new HttpError(403, 'Anda hanya dapat mengelola kiosk Anda');
   const body = z
     .object({
-      refillPaper: z.boolean().optional(),
+      addPaper: z.number().int().min(1).max(10000).optional(),
       refillBlack: z.boolean().optional(),
       refillColor: z.boolean().optional(),
       status: z.enum(['online', 'offline', 'paused']).optional(),
@@ -93,7 +90,8 @@ kiosksRouter.post('/:id/maintenance', async (req, res) => {
     .parse(req.body);
   const k = await one<KioskRow>('SELECT * FROM kiosks WHERE id = ?', id);
   if (!k) throw new HttpError(404, 'Kiosk tidak ditemukan');
-  if (body.refillPaper) await run('UPDATE kiosks SET paper_sheets = paper_capacity WHERE id = ?', id);
+  // Sisa + tambahan menjadi kapasitas baru (10 sisa + 300 → 310/310). Postgres membaca nilai lama di kedua SET.
+  if (body.addPaper) await run('UPDATE kiosks SET paper_sheets = paper_sheets + ?, paper_capacity = paper_sheets + ? WHERE id = ?', body.addPaper, body.addPaper, id);
   if (body.refillBlack) await run('UPDATE kiosks SET ink_black_pct = 100 WHERE id = ?', id);
   if (body.refillColor) await run('UPDATE kiosks SET ink_color_pct = 100 WHERE id = ?', id);
   if (body.status) await run('UPDATE kiosks SET printer_status = ?, printer_message = NULL WHERE id = ?', body.status, id);

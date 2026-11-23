@@ -168,7 +168,7 @@ export default function SettingsPage() {
         <Card className="p-6">
           <div className="flex items-center justify-between">
             <h2 className="font-bold">Kiosk &amp; printer</h2>
-            <Button variant="subtle" size="sm" onClick={() => setKioskEdit({ code: '', letter: '', name: '', location: '', theme: 'light', paperCapacity: 500, active: true })}>
+            <Button variant="subtle" size="sm" onClick={() => setKioskEdit({ code: '', letter: '', name: '', location: '', theme: 'light', active: true })}>
               <Plus className="h-4 w-4" /> Kiosk
             </Button>
           </div>
@@ -191,8 +191,18 @@ export default function SettingsPage() {
                 </div>
                 {k.printerMessage && <p className="mt-2 text-xs text-red-600">{k.printerMessage}</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => maintenance(k, { refillPaper: true }, 'Kertas diisi penuh')}>
-                    Isi kertas
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const raw = prompt(`Tambah berapa lembar kertas ke ${k.name}? (sisa sekarang ${k.paperSheets})`);
+                      if (raw === null) return;
+                      const n = Number(raw);
+                      if (!Number.isInteger(n) || n < 1 || n > 10000) return toast('Isi jumlah lembar 1–10000', 'err');
+                      void maintenance(k, { addPaper: n }, `Kertas +${n} lembar (total ${k.paperSheets + n})`);
+                    }}
+                  >
+                    Tambah kertas
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => maintenance(k, { refillBlack: true, refillColor: true }, 'Tinta diisi penuh')}>
                     Isi tinta
@@ -290,7 +300,7 @@ function KioskModal({ kiosk, onClose, onSaved }: { kiosk: Partial<Kiosk> | null;
   if (!kiosk) return null;
   const save = async () => {
     try {
-      const body = { code: f.code, letter: f.letter, name: f.name, location: f.location ?? '', theme: 'light', paperCapacity: Number(f.paperCapacity) || 500, active: f.active ?? true };
+      const body = { code: f.code, letter: f.letter, name: f.name, location: f.location ?? '', theme: 'light', active: f.active ?? true };
       if (f.id) await api.put(`/admin/kiosks/${f.id}`, body);
       else await api.post('/admin/kiosks', body);
       toast('Kiosk disimpan');
@@ -314,9 +324,6 @@ function KioskModal({ kiosk, onClose, onSaved }: { kiosk: Partial<Kiosk> | null;
         </Field>
         <Field label="Lokasi / printer" hint='Untuk PRINTER_MODE=cups isi "cups:NamaPrinter"' className="col-span-2">
           <Input value={f.location ?? ''} onChange={(e) => setF({ ...f, location: e.target.value })} />
-        </Field>
-        <Field label="Kapasitas kertas (lembar)" className="col-span-2">
-          <Input type="number" min={1} value={f.paperCapacity ?? 500} onChange={(e) => setF({ ...f, paperCapacity: Number(e.target.value) })} />
         </Field>
         <div className="col-span-2">
           <Toggle checked={f.active ?? true} onChange={(active) => setF({ ...f, active })} label="Kiosk aktif" />
