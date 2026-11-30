@@ -26,7 +26,7 @@ import { usersRouter } from './routes/admin/users.js';
 import { kioskRouter } from './routes/kiosk.js';
 import { mobileRouter } from './routes/mobile.js';
 import { paymentRouter } from './routes/payment.js';
-import { enqueuePrint, sweep } from './services/orders.js';
+import { enqueuePrint, pollPendingPayments, sweep } from './services/orders.js';
 
 await migrate(() => {});
 if (!(await all('SELECT id FROM admin_users LIMIT 1')).length) {
@@ -145,6 +145,8 @@ initRealtime(server);
 
 setInterval(() => void sweep().catch((e) => console.error('[sweep]', e.message)), 30_000);
 void sweep().catch(() => {});
+// Cek status QRIS tiap 5 detik (cadangan webhook Midtrans; tidak melakukan apa pun di mode mock)
+setInterval(() => void pollPendingPayments().catch((e) => console.error('[midtrans]', e.message)), 5_000);
 
 server.listen(config.port, () => {
   console.log(`✔ Cetakin API berjalan di http://localhost:${config.port} (${config.env})`);

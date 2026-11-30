@@ -87,10 +87,19 @@ const schema = z
           path: ['PAYMENT_PROVIDER'],
           message: 'mode mock (pembayaran simulasi) dilarang di production. Pakai midtrans, atau set ALLOW_MOCK_PAYMENT=true khusus masa demo',
         });
-      if (e.PAYMENT_PROVIDER === 'midtrans' && !e.MIDTRANS_SERVER_KEY)
-        ctx.addIssue({ code: 'custom', path: ['MIDTRANS_SERVER_KEY'], message: 'wajib diisi' });
       if (!e.PUBLIC_URL.startsWith('https://'))
         ctx.addIssue({ code: 'custom', path: ['PUBLIC_URL'], message: 'wajib https:// di production' });
+    }
+    if (e.PAYMENT_PROVIDER === 'midtrans') {
+      const key = e.MIDTRANS_SERVER_KEY;
+      if (!key) ctx.addIssue({ code: 'custom', path: ['MIDTRANS_SERVER_KEY'], message: 'wajib diisi (Midtrans Dashboard → Settings → Access Keys → Server Key)' });
+      // Server key sandbox diawali "SB-Mid-server-", production "Mid-server-"
+      else if (key.startsWith('SB-') === e.MIDTRANS_IS_PRODUCTION)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['MIDTRANS_SERVER_KEY'],
+          message: e.MIDTRANS_IS_PRODUCTION ? 'ini server key SANDBOX (SB-...), tapi MIDTRANS_IS_PRODUCTION=true' : 'ini server key PRODUCTION, tapi MIDTRANS_IS_PRODUCTION=false. Pakai key sandbox (SB-Mid-server-...) untuk uji coba',
+        });
     }
     if (e.DATABASE_URL.includes('[YOUR-PASSWORD]') || e.DIRECT_URL?.includes('[YOUR-PASSWORD]'))
       ctx.addIssue({ code: 'custom', path: ['DATABASE_URL'], message: 'ganti [YOUR-PASSWORD] dengan password database Supabase' });

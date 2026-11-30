@@ -33,6 +33,6 @@ paymentRouter.post('/payments/midtrans/notification', async (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   if (config.paymentProvider !== 'midtrans' || !verifyMidtransSignature(body)) throw new HttpError(401, 'Signature tidak valid');
   const n = parseMidtransNotification(body);
-  if (n.paid) await markPaid(n.reference, n.channel, n.amount);
+  if (n.paid) await markPaid(n.reference, n.channel, n.amount, { confirmed: true });
   res.json({ ok: true });
 });

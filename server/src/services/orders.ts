@@ -5,7 +5,7 @@ import { calculateQuote } from '../lib/pricing.js';
 import { HttpError, maskPhone, newPrintJobId, nextOrderId } from '../lib/util.js';
 import { emitTo, rooms } from '../realtime.js';
 import type { DocumentRow, KioskRow, OrderRow, OrderStatus, PageSelection, SessionRow } from '../types.js';
-import { createQrisCharge } from './payment.js';
+import { createQrisCharge, getMidtransStatus } from './payment.js';
 import { checkReady, consumeSupplies, DocumentError, expandSelection, PrinterError, sendToPrinter } from './printer.js';
 import { receiptMessage, sendWhatsApp } from './whatsapp.js';
 
@@ -244,19 +244,31 @@ export async function cancelOrder(o: OrderRow) {
  * Tandai lunas secara atomik (UPDATE ... WHERE status = 'pending_payment'), sehingga notifikasi ganda
  * dari payment gateway tidak memicu cetak dua kali. Nominal wajib sama dengan tagihan.
  */
-export async function markPaid(reference: string, channel = 'QRIS', amount?: number) {
-  const o = await one<OrderRow>('SELECT * FROM orders WHERE payment_ref = ?', reference);
+export async function markPaid(reference: string, channel = 'QRIS', amount?: number, opts: { confirmed?: boolean } = {}) {
+  // confirmed = uang sudah diterima payment gateway. Referensi Midtrans "<orderId>-<timestamp>": QR lama dari order
+  // yang sama (sebelum "Buat QRIS baru") tetap dihitung untuk order itu.
+  const o =
+    (await one<OrderRow>('SELECT * FROM orders WHERE payment_ref = ?', reference)) ?? (opts.confirmed ? await getOrder(reference.replace(/-\d+$/, '')) : undefined);
   if (!o) throw new HttpError(404, 'Tagihan tidak ditemukan');
   if (amount !== undefined && amount !== o.total) throw new HttpError(400, 'Nominal pembayaran tidak sesuai tagihan');
+  // Uang sudah masuk: terima juga tagihan yang baru saja kedaluwarsa selama pelanggan masih di sesi yang sama
+  const payable = opts.confirmed
+    ? "(status = 'pending_payment' OR (status = 'expired' AND EXISTS (SELECT 1 FROM sessions s WHERE s.id = orders.session_id AND s.status = 'ordered')))"
+    : "status = 'pending_payment' AND expires_at > now()";
   const updated = await one<OrderRow>(
-    "UPDATE orders SET status = 'paid', paid_at = ?, payment_channel = ? WHERE id = ? AND status = 'pending_payment' AND expires_at > now() RETURNING *",
+    `UPDATE orders SET status = 'paid', paid_at = ?, payment_channel = ? WHERE id = ? AND ${payable} RETURNING *`,
     nowIso(),
     channel.slice(0, 40),
     o.id,
   );
   if (!updated) {
-    if (o.status === 'pending_payment') throw new HttpError(400, 'Tagihan sudah kedaluwarsa');
-    return o; // sudah diproses sebelumnya (idempotent)
+    if (['paid', 'printing', 'printed', 'print_paused', 'print_failed'].includes(o.status)) return o; // sudah diproses sebelumnya (idempotent)
+    if (opts.confirmed) {
+      // Pelanggan membayar order yang sudah batal / sesinya berakhir: jangan cetak, tapi jangan sampai uangnya tidak tercatat
+      await notifyAdmin('payment', `Refund diperlukan #${o.id}`, `${maskPhone(o.phone)} membayar Rp${amount ?? o.total} via ${channel}, tetapi order sudah ${STATUS_LABEL[o.status].toLowerCase()}. Kembalikan dana secara manual.`, o.id, o.kiosk_id);
+      return o;
+    }
+    throw new HttpError(400, 'Tagihan sudah kedaluwarsa');
   }
   await broadcastOrder(updated);
   await touchCustomer(o.phone);
@@ -270,6 +282,19 @@ export async function markPaid(reference: string, channel = 'QRIS', amount?: num
     .catch(() => {});
   enqueuePrint(o.id);
   return updated;
+}
+
+/**
+ * Cadangan webhook: tanya status ke Midtrans untuk tagihan yang masih menunggu (dan yang baru kedaluwarsa).
+ * Wajib untuk server lokal (http://192.168…) yang tidak bisa dijangkau webhook Midtrans.
+ */
+export async function pollPendingPayments() {
+  if (config.paymentProvider !== 'midtrans') return;
+  const cutoff = new Date(Date.now() - 2 * 60_000).toISOString();
+  for (const o of await all<OrderRow>("SELECT * FROM orders WHERE status IN ('pending_payment','expired') AND payment_ref IS NOT NULL AND expires_at > ?", cutoff)) {
+    const s = await getMidtransStatus(o.payment_ref!).catch(() => null);
+    if (s?.paid) await markPaid(s.reference, s.channel, s.amount, { confirmed: true }).catch((e) => console.error('[midtrans]', o.id, (e as Error).message));
+  }
 }
 
 // ---------------------------------------------------------------- Pencetakan
