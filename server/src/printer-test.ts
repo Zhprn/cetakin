@@ -8,12 +8,17 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { config } from './config.js';
-import { PrinterError, sendToPrinter, winError } from './services/printer.js';
+import { PrinterError, psStderr, sendToPrinter, winError } from './services/printer.js';
 import type { DocumentRow, KioskRow } from './types.js';
 
 assert.equal(winError('Normal', ''), null);
 assert.equal(winError('Normal', 'Error, Printing'), 'Printer error');
 assert.equal(winError('Offline', 'Error'), 'Printer offline (cek kabel USB / daya printer)');
+assert.equal(psStderr('Printer X tidak ditemukan\r\n'), 'Printer X tidak ditemukan');
+assert.equal(
+  psStderr('#< CLIXML\r\n<Objs Version="1.1.0.1"><Obj S="progress"><AV>Preparing modules for first use.</AV></Obj><S S="Error">Akses &quot;USB002&quot; ditolak_x000D__x000A_</S></Objs>'),
+  'Akses "USB002" ditolak',
+);
 
 const pages = Math.max(1, Number(process.argv[2] ?? 1));
 const printer = process.argv[3];

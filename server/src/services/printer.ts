@@ -168,6 +168,21 @@ function cupsSpooler(printer: string | null): Spooler {
 }
 
 /** Jalankan skrip PowerShell; parameter lewat env var (bukan disisipkan ke skrip) → aman dari injection. */
+/** stderr PowerShell bisa berupa CLIXML (dengan -EncodedCommand): ambil teks biasa + isi <S S="Error">, buang XML progres. */
+export function psStderr(stderr: string): string {
+  const decode = (s: string) =>
+    s
+      .replace(/_x([0-9A-F]{4})_/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, '&');
+  const errors = [...stderr.matchAll(/<S S="Error">([\s\S]*?)<\/S>/g)].map((m) => decode(m[1]));
+  const plain = stderr.replace(/#< CLIXML/g, '').replace(/<Objs[\s\S]*?(<\/Objs>|$)/g, '');
+  return [plain, ...errors].join(' ').replace(/\s+/g, ' ').trim();
+}
+
 // Timeout longgar: di PC baru, pemakaian pertama Get-Printer "Preparing modules for first use" bisa > 30 detik
 async function powershell(script: string, env: Record<string, string>, timeout = 120_000) {
   // ProgressPreference: progress bar PowerShell ditulis ke stderr sebagai XML (CLIXML) dan terbaca sebagai error
@@ -176,8 +191,7 @@ async function powershell(script: string, env: Record<string, string>, timeout =
   const { stdout } = await execFileAsync('powershell.exe', args, { env: { ...process.env, ...env }, timeout, windowsHide: true }).catch(
     (e: Error & { stderr?: string; killed?: boolean }) => {
       if (e.killed) throw new PrinterError('Printer Windows tidak merespons (timeout). Cek printer lalu coba lagi.');
-      const msg = (e.stderr ?? '').replace(/#< CLIXML[\s\S]*?(<\/Objs>|$)/g, '').trim();
-      throw new PrinterError(`Printer Windows: ${msg || e.message.trim()}`);
+      throw new PrinterError(`Printer Windows: ${psStderr(e.stderr ?? '') || e.message.trim()}`);
     },
   );
   return stdout;
