@@ -223,17 +223,34 @@ export default function KioskApp() {
     return () => clearInterval(t);
   }, [step, order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Sesi upload kedaluwarsa di server
-  useSocketEvent('session:expired', () => ['upload', 'select'].includes(stepRef.current) && reset(false), [reset]);
+  // Perbarui masa berlaku QR upload (token sama, jadi HP yang sudah scan tetap tersambung)
+  const sessionId = session?.id;
+  const refreshQr = useCallback(() => {
+    if (!sessionId) return;
+    api.post<Session>(`/sessions/${sessionId}/extend`).then(setSession).catch(() => reset());
+  }, [sessionId, reset]);
 
-  // QR upload & QRIS berlaku 5 menit (UPLOAD_SESSION_TTL / PAYMENT_TTL): lewat dari itu langsung kembali ke layar awal
+  // Sesi upload kedaluwarsa di server (mis. jam kiosk terlambat): di layar QR langsung diperbarui
+  useSocketEvent(
+    'session:expired',
+    () => {
+      if (stepRef.current === 'upload') refreshQr();
+      else if (stepRef.current === 'select') reset(false);
+    },
+    [reset, refreshQr],
+  );
+
+  // QR upload berlaku 5 menit (UPLOAD_SESSION_TTL): diperbarui 15 detik sebelum habis, agar scan di detik terakhir
+  // tidak kena "Sesi sudah berakhir". QRIS (PAYMENT_TTL) habis → kembali ke layar awal.
   const deadline = step === 'upload' ? session?.expiresAt : step === 'pay' ? order?.expiresAt : null;
   useEffect(() => {
     if (!deadline) return;
     if (step === 'pay' && order?.status === 'expired') return reset();
-    const t = setTimeout(() => reset(), Math.max(0, new Date(deadline).getTime() - Date.now()));
+    const upload = step === 'upload';
+    const ms = new Date(deadline).getTime() - Date.now() - (upload ? 15_000 : 0);
+    const t = setTimeout(upload ? refreshQr : () => reset(), Math.max(0, ms));
     return () => clearTimeout(t);
-  }, [deadline, step, order?.status, reset]);
+  }, [deadline, step, order?.status, reset, refreshQr]);
 
   // Idle timeout
   useEffect(() => {

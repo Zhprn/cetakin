@@ -32,7 +32,7 @@ const steps: { color: string; text: React.ReactNode }[] = [
 
 /** QR Upload: pelanggan scan QR untuk mengirim dokumen dari HP. */
 export function UploadScreen({ session, onCancel }: Props) {
-  // Waktu habis → KioskApp kembali ke layar awal
+  // Hampir habis → KioskApp memperbarui QR otomatis
   const { seconds, label } = useCountdown(session.expiresAt);
   const docs = session.documents;
   // Hanya tampilkan domain + kode kiosk sebagai penanda; link upload sebenarnya berisi token rahasia di dalam QR
