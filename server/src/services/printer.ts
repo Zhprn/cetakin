@@ -135,9 +135,18 @@ async function spoolPrint(job: PrintJob, spooler: Spooler) {
     try {
       const handle = await spooler.submit(file, group[0].mode === 'color', title);
       let done = 0;
+      let fails = 0;
       for (let t = 0; t < 600; t++) {
         await sleep(1000);
-        const s = await spooler.poll(handle);
+        // Cek antrean sesekali gagal saat spooler sibuk mencetak: baru dianggap error bila 5x berturut-turut
+        const s = await spooler.poll(handle).then(
+          (r) => ((fails = 0), r),
+          (e: unknown) => {
+            if (++fails >= 5) throw e;
+            return null;
+          },
+        );
+        if (!s) continue;
         // shortcut: spooler tidak tahu kapan kertas benar-benar keluar; fallback estimasi ~3 detik/halaman
         const estimate = s.pending ? Math.min(group.length - 1, Math.max(s.printed ?? 0, Math.floor(t / 3))) : group.length;
         while (done < estimate) await job.onPage(group[done++]);
@@ -186,16 +195,20 @@ export function psStderr(stderr: string): string {
 // Timeout longgar: di PC baru, pemakaian pertama Get-Printer "Preparing modules for first use" bisa > 30 detik
 async function powershell(script: string, env: Record<string, string>, timeout = 120_000) {
   // ProgressPreference: progress bar PowerShell ditulis ke stderr sebagai XML (CLIXML) dan terbaca sebagai error
-  const wrapped = `$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; try { ${script} } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }`;
+  // Penanda selesai: sebagian driver printer membuat powershell.exe crash saat keluar, padahal skrip (dan job) sudah beres
+  const wrapped = `$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; try { ${script} } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }; [Console]::Out.WriteLine('${PS_DONE}'); [Console]::Out.Flush()`;
   const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(wrapped, 'utf16le').toString('base64')];
-  const { stdout } = await execFileAsync('powershell.exe', args, { env: { ...process.env, ...env }, timeout, windowsHide: true }).catch(
-    (e: Error & { stderr?: string; killed?: boolean }) => {
+  const stdout = await execFileAsync('powershell.exe', args, { env: { ...process.env, ...env }, timeout, windowsHide: true }).then(
+    (r) => r.stdout,
+    (e: Error & { stdout?: string; stderr?: string; killed?: boolean; code?: number | string }) => {
+      if (e.stdout?.includes(PS_DONE)) return e.stdout;
       if (e.killed) throw new PrinterError('Printer Windows tidak merespons (timeout). Cek printer lalu coba lagi.');
-      throw new PrinterError(`Printer Windows: ${psStderr(e.stderr ?? '') || e.message.trim()}`);
+      throw new PrinterError(`Printer Windows: ${psStderr(e.stderr ?? '') || `PowerShell berhenti tanpa pesan (kode ${e.code})`}`);
     },
   );
-  return stdout;
+  return stdout.replace(PS_DONE, '').trim();
 }
+const PS_DONE = 'CETAKIN_PS_DONE';
 
 /** Render PDF per halaman (WinRT Windows.Data.Pdf) lalu cetak lewat System.Drawing.Printing, tanpa dialog. */
 const WIN_PRINT_PS = `
