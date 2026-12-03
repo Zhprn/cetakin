@@ -1,21 +1,18 @@
-import { RefreshCw } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { rupiah, useCountdown } from '../../lib/format';
 import type { Order } from '../../types';
-import { KButton, Spinner } from './ui';
+import { KButton } from './ui';
 
 interface Props {
   order: Order;
   busy: boolean;
   onCancel: () => void;
-  onRegenerate: () => void;
   nmid: string;
 }
 
-/** QR Bayar: rincian tagihan + QRIS. Cetak dimulai otomatis setelah lunas. */
-export function PayScreen({ order, busy, nmid, onCancel, onRegenerate }: Props) {
+/** QR Bayar: rincian tagihan + QRIS. Cetak dimulai otomatis setelah lunas; waktu habis → KioskApp kembali ke layar awal. */
+export function PayScreen({ order, busy, nmid, onCancel }: Props) {
   const { seconds, label } = useCountdown(order.expiresAt);
-  const expired = order.status === 'expired' || seconds <= 0;
   const formula = [
     order.bwPages ? `${order.bwPages} × ${rupiah(order.priceBw)}` : null,
     order.colorPages ? `${order.colorPages} × ${rupiah(order.priceColor)}` : null,
@@ -50,15 +47,7 @@ export function PayScreen({ order, busy, nmid, onCancel, onRegenerate }: Props) 
         <h3 className="w-full text-center text-[24px] font-bold">Scan QRIS untuk bayar</h3>
         <div className="mt-[26px] flex w-[304px] flex-col items-center rounded-2xl border border-sky-400 p-[17px]">
           <div className="relative flex h-[272px] w-[270px] items-center justify-center rounded-xl border-2 border-ink">
-            {order.qrString && <QRCodeSVG value={order.qrString} size={232} level="M" fgColor="#13141c" className={expired ? 'opacity-10' : ''} />}
-            {expired && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center">
-                <p className="text-[18px] font-bold">QRIS kedaluwarsa</p>
-                <KButton onClick={onRegenerate} disabled={busy} className="h-12 px-6 text-[15px]">
-                  {busy ? <Spinner /> : <><RefreshCw className="h-5 w-5" /> Buat QRIS baru</>}
-                </KButton>
-              </div>
-            )}
+            {order.qrString && <QRCodeSVG value={order.qrString} size={232} level="M" fgColor="#13141c" />}
           </div>
           <p className="mt-4 text-[18px] text-[#5b5e6a]">QRIS · NMID {nmid}</p>
         </div>

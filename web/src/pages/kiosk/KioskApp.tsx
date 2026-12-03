@@ -205,16 +205,6 @@ export default function KioskApp() {
       setStep('select');
     });
 
-  const regenerate = () =>
-    run(async () => {
-      setOrder(await api.post<Order>(`/orders/${order!.id}/regenerate`));
-    });
-
-  const extend = () =>
-    run(async () => {
-      setSession(await api.post<Session>(`/sessions/${session!.id}/extend`));
-    });
-
   // Sinkronkan status order bila socket sempat terputus
   useEffect(() => {
     if (step !== 'pay' || !order) return;
@@ -234,15 +224,16 @@ export default function KioskApp() {
   }, [step, order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sesi upload kedaluwarsa di server
-  useSocketEvent(
-    'session:expired',
-    () => {
-      if (stepRef.current !== 'select') return; // di layar upload, overlay "Perbarui QR" yang menangani
-      reset(false);
-      setToast('Sesi berakhir karena tidak ada aktivitas.');
-    },
-    [reset],
-  );
+  useSocketEvent('session:expired', () => ['upload', 'select'].includes(stepRef.current) && reset(false), [reset]);
+
+  // QR upload & QRIS berlaku 5 menit (UPLOAD_SESSION_TTL / PAYMENT_TTL): lewat dari itu langsung kembali ke layar awal
+  const deadline = step === 'upload' ? session?.expiresAt : step === 'pay' ? order?.expiresAt : null;
+  useEffect(() => {
+    if (!deadline) return;
+    if (step === 'pay' && order?.status === 'expired') return reset();
+    const t = setTimeout(() => reset(), Math.max(0, new Date(deadline).getTime() - Date.now()));
+    return () => clearTimeout(t);
+  }, [deadline, step, order?.status, reset]);
 
   // Idle timeout
   useEffect(() => {
@@ -298,11 +289,11 @@ export default function KioskApp() {
       <div className="h-full w-full bg-paper text-ink">
         <KioskHeader step={STEP_INDEX[step]} />
         {step === 'phone' && <PhoneScreen busy={busy} error={error} onCancel={() => reset(false)} onSubmit={startSession} />}
-        {step === 'upload' && session && <UploadScreen session={session} onCancel={() => reset()} onExtend={extend} />}
+        {step === 'upload' && session && <UploadScreen session={session} onCancel={() => reset()} />}
         {step === 'select' && session && (
           <SelectScreen info={info} session={session} pages={pages} setPages={setPages} busy={busy} onBack={backToUpload} onSubmit={createOrder} />
         )}
-        {step === 'pay' && order && <PayScreen order={order} busy={busy} nmid={info.qrisNmid} onCancel={cancelOrder} onRegenerate={regenerate} />}
+        {step === 'pay' && order && <PayScreen order={order} busy={busy} nmid={info.qrisNmid} onCancel={cancelOrder} />}
         {step === 'print' && order && <PrintScreen order={order} printed={printed} onDone={() => reset(false)} />}
         <KioskToast message={toast} onClose={() => setToast(null)} />
       </div>

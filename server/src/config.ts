@@ -42,7 +42,7 @@ const schema = z
 
     DATA_DIR: z.string().default('./data'),
     UPLOAD_SESSION_TTL: int(300),
-    PAYMENT_TTL: int(600),
+    PAYMENT_TTL: int(300),
     RETENTION_MINUTES: int(0),
     MAX_FILE_MB: int(20),
     MAX_DOCS_PER_SESSION: int(10),

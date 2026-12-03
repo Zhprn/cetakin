@@ -1,4 +1,4 @@
-import { CheckCircle2, FileText, RefreshCw } from 'lucide-react';
+import { CheckCircle2, FileText } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { CmyDots } from '../../components/Logo';
 import { useCountdown } from '../../lib/format';
@@ -8,7 +8,6 @@ import { KButton } from './ui';
 interface Props {
   session: Session;
   onCancel: () => void;
-  onExtend: () => void;
 }
 
 const steps: { color: string; text: React.ReactNode }[] = [
@@ -32,9 +31,9 @@ const steps: { color: string; text: React.ReactNode }[] = [
 ];
 
 /** QR Upload: pelanggan scan QR untuk mengirim dokumen dari HP. */
-export function UploadScreen({ session, onCancel, onExtend }: Props) {
+export function UploadScreen({ session, onCancel }: Props) {
+  // Waktu habis → KioskApp kembali ke layar awal
   const { seconds, label } = useCountdown(session.expiresAt);
-  const expired = seconds <= 0;
   const docs = session.documents;
   // Hanya tampilkan domain + kode kiosk sebagai penanda; link upload sebenarnya berisi token rahasia di dalam QR
   const host = new URL(session.uploadUrl).host;
@@ -87,15 +86,7 @@ export function UploadScreen({ session, onCancel, onExtend }: Props) {
       {/* Kolom QR selebar area kanan (Frame 27) agar QR & keterangan selalu di tengah */}
       <div className="mt-[88px] flex w-[560px] flex-col items-center">
         <div className="relative rounded-[18px] border-2 border-ink bg-white p-[18px] shadow-[0_30px_60px_-30px_rgba(19,20,28,.35)]">
-          <QRCodeSVG value={session.uploadUrl} size={256} level="M" fgColor="#13141c" className={expired ? 'opacity-10' : ''} />
-          {expired && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
-              <p className="text-[19px] font-bold">QR kedaluwarsa</p>
-              <KButton onClick={onExtend} className="h-12 px-6 text-[15px]">
-                <RefreshCw className="h-5 w-5" /> Perbarui QR
-              </KButton>
-            </div>
-          )}
+          <QRCodeSVG value={session.uploadUrl} size={256} level="M" fgColor="#13141c" />
         </div>
         <p className="mt-4 max-w-full truncate whitespace-nowrap text-center text-[18px] text-[#5b5e6a]" title={host}>
           {host}

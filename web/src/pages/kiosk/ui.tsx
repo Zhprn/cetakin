@@ -9,8 +9,16 @@ export function KioskStage({ children }: { children: ReactNode }) {
   useEffect(() => {
     const fit = () => setScale(Math.min(window.innerWidth / 1440, window.innerHeight / 810));
     fit();
+    // Layar kiosk selalu fullscreen. Browser hanya mengizinkannya setelah sentuhan, jadi diminta lagi tiap sentuhan bila sempat keluar.
+    const full = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    };
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    window.addEventListener('pointerdown', full);
+    return () => {
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('pointerdown', full);
+    };
   }, []);
   return (
     <div className="fixed inset-0 flex select-none items-center justify-center overflow-hidden bg-paper">
